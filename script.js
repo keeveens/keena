@@ -885,7 +885,7 @@
   const brClose = document.getElementById('brClose');
   const branchUI = ['br', 'brCard', 'brClose', 'brTag', 'brTitle', 'brText', 'brImg'].every(id => document.getElementById(id));
   if (!branchUI) console.warn('[koala] branch card markup (#br …) is missing from index.html; branch messages are disabled.');
-  const BRANCH_LABEL = { leftTall: 'Tall left branch', leftLow: 'Low left twig', rightHigh: 'High right branch', top: 'Treetop', rightMid: 'Middle right branch', upperLeft: 'Upper left branch', lowBranch: 'The sitting branch' };
+  const BRANCH_LABEL = { leftTall: 'Tall left branch', leftLow: 'Low left twig', rightHigh: 'High right branch', top: 'Treetop', rightMid: 'Today\'s Mood', upperLeft: 'Upper left branch', lowBranch: 'The sitting branch' };
   const easeIO = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const zoomDur = reduceMotion ? 0.001 : 1.15;
   let zoomId = null, zoomGoal = 0, zoomP = 0, brShown = false, brClosing = false, brLast = null;

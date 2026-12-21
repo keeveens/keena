@@ -3,13 +3,13 @@
    Image / audio paths are relative to index.html.
    ============================================================ */
 window.KOALA_NOTES = {
-  name: 'Koko',
+  name: 'Nabila',
 
   // Shown (the same one every time) when the koala is clicked. `image` is optional: use null for text only.
   message: {
-    text: 'Hi, I’m Koko! 🐨 The doctor is in — say ahh!',
-    image: 'img/img.jpeg',
-    imageAlt: 'Koko the koala napping in a gum tree',
+    text: 'Hi!',
+    image: 'img/test.jpeg',
+    imageAlt: 'Geeze',
   },
   // Bubble the koala shows when someone arrives. It disappears `seconds` after they first entered.
   // Use text: '' to turn it off.
@@ -25,7 +25,7 @@ window.KOALA_NOTES = {
   music: {
     src: 'audio/song.mp3',   // '' (empty) = no music
     title: 'Japanese Denim -  Daniel Caesar',               // optional, shown as a tooltip on the speaker button
-    volume: 0.35,            // 0 – 1
+    volume: 0.5,            // 0 – 1
     loop: true,
     showButton: true,        // false = hide the little mute button
   },
@@ -36,7 +36,7 @@ window.KOALA_NOTES = {
   branches: {
     top:       { title: 'The treetop',        text: 'The best view in the forest, and the freshest leaves. Koalas rarely climb this high \u2014 it\u2019s too much effort before a nap.', image: null },
     rightHigh: { title: 'Eucalyptus buffet',  text: 'Koalas can be picky: they only munch a handful of the hundreds of eucalyptus species. {name} is a fussy eater, too.', image: null },
-    rightMid:  { title: 'Sunbathing spot',    text: 'On sunny mornings {name} stretches out here and warms up. Leaf-hugging is serious business.', image: "img/img.jpeg" },
+    rightMid:  { title: 'Hi there!',    text: 'On sunny mornings {name} stretches out here and warms up. Leaf-hugging is serious business.', image: "img/img.jpeg" },
     upperLeft: { title: 'Secret hideout',     text: 'Hidden behind the leaves, this is where {name} naps when the visitors get too loud. Shhh!', image: null },
     leftTall:  { title: 'Leafy lookout',      text: 'From up here you can see the whole garden. Ten out of ten, would loaf again.', image: null },
     leftLow:   { title: 'Snack twig',         text: 'The emergency snack twig. Don\u2019t tell anyone, but there\u2019s usually a spare leaf tucked in here.', image: null },
