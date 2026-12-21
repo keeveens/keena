@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Koala — a little 3D friend</title>
+    <meta
+      name="description"
+      content="An interactive 3D koala napping in a eucalyptus tree. Move, drag and boop."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="script"
+      href="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Nunito:wght@400;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Nunito:wght@400;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main>
+      <section class="hero" id="top">
+        <div class="wash wash-a"></div>
+        <div class="wash wash-b"></div>
+        <h1 class="giant" aria-label="Koala">KOALA</h1>
+        <canvas
+          id="scene"
+          aria-label="Interactive 3D koala hugging a eucalyptus tree"
+        ></canvas>
+
+        <div class="bubble" id="bubble" hidden>
+          <div class="b" role="status">
+            <img id="bubbleImg" class="b-img" alt="" hidden />
+            <span id="bubbleText"></span>
+            <small>click to pop</small>
+          </div>
+        </div>
+
+        <button
+          class="sound"
+          id="sound"
+          type="button"
+          aria-pressed="false"
+          aria-label="Play music"
+          hidden
+        >
+          <span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>
+          <svg
+            class="ic-off"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            aria-hidden="true"
+          >
+            <path fill="currentColor" d="M4 9v6h4l5 4V5L8 9H4Z" />
+            <path
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              d="m17 9 4 6m0-6-4 6"
+            />
+          </svg>
+        </button>
+
+        <div class="loading" id="loading">waking the koala…</div>
+      </section>
+    </main>
+
+    <div class="branch-ui" id="br" hidden>
+      <article
+        class="leaf-card"
+        id="brCard"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="brTitle"
+      >
+        <svg
+          class="veins"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <g fill="none" stroke="currentColor" stroke-linecap="round">
+            <path d="M0 0 L100 100" stroke-width="5" />
+            <path
+              d="M18 18 L36 5 M18 18 L5 36 M34 34 L54 19 M34 34 L19 54 M50 50 L72 33 M50 50 L33 72 M66 66 L88 49 M66 66 L49 88 M82 82 L97 69 M82 82 L69 97"
+              stroke-width="2.6"
+            />
+          </g>
+        </svg>
+        <button
+          class="leaf-close"
+          id="brClose"
+          type="button"
+          aria-label="Close and zoom out"
+        >
+          &times;
+        </button>
+        <div class="leaf-in">
+          <p class="leaf-tag" id="brTag"></p>
+          <h2 id="brTitle"></h2>
+          <img id="brImg" class="b-img" alt="" hidden />
+          <p class="leaf-text" id="brText"></p>
+        </div>
+        <span class="leaf-stem" aria-hidden="true"></span>
+      </article>
+    </div>
+
+    <div class="pc" id="pc" hidden>
+      <div
+        class="pc-wrap"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pcTitle"
+      >
+        <button
+          class="pc-close"
+          id="pcClose"
+          type="button"
+          aria-label="Close postcard"
+        >
+          &times;
+        </button>
+        <div class="pc-card" id="pcCard" tabindex="0" role="button">
+          <div class="pc-face pc-front">
+            <img id="pcFrontImg" alt="" />
+            <div class="pc-greet"><span id="pcCaption"></span></div>
+            <span class="pc-tap"
+              >tap to flip <i aria-hidden="true">&#8635;</i></span
+            >
+          </div>
+          <div class="pc-face pc-back">
+            <div class="pc-msg">
+              <h2 id="pcTitle"></h2>
+              <div id="pcBody" class="pc-body"></div>
+              <div id="pcLinks" class="pc-links"></div>
+              <p class="pc-sign">
+                <span id="pcSign"></span><br /><b id="pcFrom"></b>
+              </p>
+              <time id="pcDate" class="pc-date"></time>
+            </div>
+            <div class="pc-side" aria-hidden="true">
+              <div class="pc-stamp">
+                <svg viewBox="0 0 60 70">
+                  <path
+                    d="M30 8c14 8 20 28 6 48-4-2-8-4-10-8C14 36 18 18 30 8Z"
+                    fill="#4b7a45"
+                  />
+                  <path
+                    d="M30 14c4 14 2 30-6 42"
+                    fill="none"
+                    stroke="#e6efd8"
+                    stroke-width="2"
+                  />
+                </svg>
+              </div>
+              <svg class="pc-mark" viewBox="0 0 100 100">
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="44"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.5"
+                />
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="31"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.5"
+                />
+                <path id="arc" d="M16 50a34 34 0 0 1 68 0" fill="none" />
+                <text
+                  font-size="10"
+                  font-weight="700"
+                  letter-spacing="2"
+                  fill="currentColor"
+                >
+                  <textPath href="#arc" startOffset="50%" text-anchor="middle">
+                    keeveens
+                  </textPath>
+                </text>
+                <text
+                  x="50"
+                  y="58"
+                  font-size="9"
+                  text-anchor="middle"
+                  fill="currentColor"
+                  font-weight="700"
+                >
+                  PROPERTY OF
+                </text>
+              </svg>
+              <div class="pc-lines"><i></i><i></i><i></i></div>
+            </div>
+          </div>
+        </div>
+        <button class="pc-flip" id="pcFlip" type="button">
+          Flip card <i aria-hidden="true">&#8635;</i>
+        </button>
+      </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="assets.js"></script>
+    <script src="notes.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "koala-3d",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Interactive 3D koala website",
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "build": "node scripts/build.mjs"
+  },
+  "engines": { "node": ">=18" }
+}
