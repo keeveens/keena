@@ -54,32 +54,32 @@ window.KOALA_NOTES = {
     sub: 'one of them is meant for you today',
     cards: [
       {
-        image: 'img/img.jpeg', imageAlt: '',
-        title: 'Card one',
+        image: 'img/interesting.jpeg', imageAlt: '',
+        title: 'An Unexpected Door is Unlocking in Your Path',
         text: [
-          'Write the first paragraph of this card here.',
-          'And an optional second paragraph here.',
+          'The crow has brought a key to a doorway you didn\'t know existed, and the tree is opening its secret entrance. Something unusual, curious, or surprisingly meaningful is about to cross your threshold.',
+          
         ],
       },
       {
-        image: 'img/img.jpeg', imageAlt: '',
-        title: 'Card two',
-        text: ['Write the first paragraph of this card here.', 'And an optional second paragraph here.'],
+        image: 'img/normalday.jpeg', imageAlt: '',
+        title: 'It Is Okay to Go Through A Normal Day',
+        text: ['Take a deep, grateful breath. The cottage is warm, the kettle is humming, and the world is demanding nothing of you.', 'Enjoy your favorite comfort, savor the quiet hours, and rest easy knowing that a normal, gentle day is a rare and precious sanctuary.'],
       },
       {
-        image: 'img/img.jpeg', imageAlt: '',
-        title: 'Card three',
-        text: ['Write the first paragraph of this card here.'],
+        image: 'img/tiring.jpeg', imageAlt: '',
+        title: 'The Roots Hold You When Your Strength is Spent',
+        text: ['Today isnt about achieving, fixing, or solving, You are more of a surrendering kind to gravity for today, so let go of expectations and allow yourself to stop for a little bit of time!.'],
       },
       {
-        image: 'img/img.jpeg', imageAlt: '',
-        title: 'Card four',
-        text: ['Write the first paragraph of this card here.', 'And an optional second paragraph here.'],
+        image: 'img/muchofluck.jpeg', imageAlt: '',
+        title: 'Ah...I Knew You\'re Gonna Be Lucky!',
+        text: ['The winds of fortune are catching you mid-stride.', 'Keep your hands open! stay receptive, and trust that the universe is giving you ummm some kind of a cosmical wink! Say yes to chances you\’d normally pass up cuz today\'s luck is looking for you'],
       },
       {
-        image: 'img/img.jpeg', imageAlt: '',
-        title: 'Card five',
-        text: ['Write the first paragraph of this card here.'],
+        image: 'img/verygood.jpeg', imageAlt: '',
+        title: 'The Sun is Shining Directly Upon You So What Are You Waiting For? Bask in It!',
+        text: ['This is a card of pure & radiant breakthrough! The sun is in full, smiling bloom, and everything in your world is singing.'],
       },
     ],
   },

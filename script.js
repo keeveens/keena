@@ -118,16 +118,18 @@
   // gust visibly travels across the scene instead of hitting everything at once.
   const wind = {
     dir: new THREE.Vector2(1, 0.22).normalize(),
-    base: 0.28,          // calm breeze that is always there
-    gustAmp: 0.72,       // added on top during a gust (strength peaks at 1)
-    travel: 5,           // gust front speed, units / s
+    base: 0.8,           // severe weather: a strong wind that never lets up
+    gustAmp: 0.9,        // violent gusts on top (strength peaks at ~1.7)
+    travel: 10,          // gust front speed, units / s
     gust: 0, strength: 0,
   };
   const windU = { uTime: { value: 0 }, uWind: { value: 0 }, uDir: { value: wind.dir } };
   function gustAt(t) {
+    t *= 2.2;            // gusts roll in much more often
     const g = Math.sin(t * 0.23) * 0.5 + Math.sin(t * 0.37 + 1.7) * 0.35
-            + Math.sin(t * 0.083 + 4.1) * 0.45 + Math.sin(t * 0.61 + 0.4) * 0.12;
-    return THREE.MathUtils.smoothstep(g, 0.05, 1.15);
+            + Math.sin(t * 0.083 + 4.1) * 0.45 + Math.sin(t * 0.61 + 0.4) * 0.12
+            + Math.sin(t * 1.9 + 2.3) * 0.12;                 // short buffets inside each gust
+    return THREE.MathUtils.smoothstep(g, -0.1, 1.05);
   }
   const windAt = (x, t) => (reduceMotion ? 0 : wind.base + wind.gustAmp * gustAt(t - (x + 8) / wind.travel));
   function updateWind(t) {
@@ -142,9 +144,10 @@
   function windSway(node, t, o) {
     const s = windAt(o.x, t - o.delay);
     const k = 0.35 + s;
-    const fl = Math.sin(t * o.freq + o.phase) * 0.65 + Math.sin(t * o.freq * 1.73 + o.phase * 1.3) * 0.35;
+    const f = o.freq * 2.4;                    // severe wind: branches thrash instead of swaying
+    const fl = Math.sin(t * f + o.phase) * 0.65 + Math.sin(t * f * 1.73 + o.phase * 1.3) * 0.35;
     node.rotation.z = o.bz - wind.dir.x * s * o.lean - fl * o.amp * k;
-    node.rotation.x = o.bx + wind.dir.y * s * o.lean * 0.6 + Math.sin(t * o.freq * 0.77 + o.phase + 1.1) * o.amp * 0.5 * k;
+    node.rotation.x = o.bx + wind.dir.y * s * o.lean * 0.6 + Math.sin(t * f * 0.77 + o.phase + 1.1) * o.amp * 0.5 * k;
   }
   // injects wind into a built-in material's vertex shader
   function windShader(mat, key, glsl, attrs = '') {
@@ -227,7 +230,7 @@
   grassMats.forEach((m, i) => windShader(m, 'grass' + i, `
     float gh = max(position.y + 2.5, 0.0);
     float gp = position.x * 0.9 + position.z * 0.6;
-    float gw = sin(uTime * 1.3 - gp) * 0.6 + sin(uTime * 2.1 - gp * 1.7) * 0.4;
+    float gw = sin(uTime * 3.2 - gp) * 0.6 + sin(uTime * 5.3 - gp * 1.7) * 0.4;
     float gb = (uWind * 0.5 + gw * (0.07 + uWind * 0.14)) * gh * gh * 0.2;
     transformed.x += uDir.x * gb;
     transformed.z += uDir.y * gb;
@@ -321,7 +324,7 @@
   // per-vertex rustle: outer puffs (aFlex → 1) flutter and lean more than the core
   windShader(foliageMat, 'foliage', `
     float fp = dot(position, vec3(2.3, 1.7, 2.9));
-    float fl = sin(uTime * 2.2 + fp) * 0.6 + sin(uTime * 3.4 + fp * 1.3) * 0.4;
+    float fl = sin(uTime * 5.0 + fp) * 0.6 + sin(uTime * 7.6 + fp * 1.3) * 0.4;
     transformed += normal * fl * aFlex * (0.012 + uWind * 0.028);
     transformed.x += uDir.x * aFlex * aFlex * uWind * 0.05;
     transformed.z += uDir.y * aFlex * aFlex * uWind * 0.05;`, 'attribute float aFlex;\n');
@@ -691,18 +694,46 @@
   // nose
   const nose = onHead(blob(M.nose, 0.21, 0.27, 0.15, 0, 0, 0), 0, 0.03, 0.06);
   nose.userData.nose = true;
-  // happy closed eyes (arcs  ∩ ∩)
+  // a rounded line stroke (r128 has no CapsuleGeometry): from (x1,y1) to (x2,y2) in the group's plane
+  function stroke(g, x1, y1, x2, y2, r) {
+    const len = Math.hypot(x2 - x1, y2 - y1);
+    const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), M.line);
+    c.position.set((x1 + x2) / 2, (y1 + y2) / 2, 0);
+    c.rotation.z = Math.atan2(y2 - y1, x2 - x1) - Math.PI / 2;
+    g.add(c);
+    for (const [x, y] of [[x1, y1], [x2, y2]]) blob(M.line, r, r, r, x, y, 0, g, sphereLo);
+  }
+  // wind-squeezed eyes (> <), worried brows, frown and a wind-blown tear
   for (const sx of [-1, 1]) {
-    const e = arc(0.14, 0.026, 0);
+    // eyes screwed shut: chevrons pointing toward the nose
+    const e = new THREE.Group();
+    const tip = -sx * 0.09, back = sx * 0.1;
+    stroke(e, back, 0.075, tip, 0, 0.026);
+    stroke(e, tip, 0, back, -0.06, 0.026);
     onHead(e, sx * 0.55, 0.2, 0.03);
-    e.rotateZ(sx * -0.12);
+    // worried brows: slight arch, inner end raised
+    const browGeo = new THREE.TorusGeometry(0.2, 0.022, 10, 20, 0.95);
+    browGeo.rotateZ(Math.PI / 2 - 0.475);   // centre the short arc on top
+    browGeo.translate(0, -0.2, 0);
+    const b = new THREE.Mesh(browGeo, M.line);
+    onHead(b, sx * 0.56, 0.44, 0.03);
+    b.rotateZ(-sx * 0.3);
     // blush
     onHead(blob(M.blush, 0.24, 0.15, 0.03, 0, 0, 0), sx * 0.84, -0.14, 0.0);
   }
-  // smile (∪)
-  const smile = arc(0.22, 0.024, 0);
-  smile.geometry.rotateZ(Math.PI);
-  onHead(smile, 0, -0.24, 0.045);
+  // tear squeezed out at the outer corner of the right eye
+  {
+    const tearMat = new THREE.MeshStandardMaterial({ color: 0xdff1fb, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.8 });
+    const tear = new THREE.Group();
+    blob(tearMat, 0.04, 0.045, 0.03, 0, 0, 0, tear);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.037, 0.06, 16), tearMat);
+    tip.scale.z = 0.75; tip.position.y = 0.045;
+    tear.add(tip);
+    onHead(tear, 0.71, 0.08, 0.04);
+  }
+  // frown (∩) on the muzzle, under the nose
+  const frown = arc(0.14, 0.024, 0);
+  onHead(frown, 0, -0.5, 0.12);           // lifted onto the muzzle's surface
 
   // ears
   const ears = [];
@@ -908,7 +939,7 @@
     falling.push(f);
     return f;
   }
-  const ambientCount = reduceMotion ? 0 : 11;
+  const ambientCount = reduceMotion ? 0 : 28;
   for (let i = 0; i < ambientCount; i++) makeFallingLeaf();
 
   // during a gust a few leaves tear loose from the crown and ride the wind off-screen
@@ -923,28 +954,65 @@
     gustLeaves++;
   }
 
-  /* ---------- breeze streaks: soft hand-drawn wind lines, mostly during gusts ---------- */
+  /* ---------- wind streaks: hand-drawn gale lines, always present, thickest during gusts ---------- */
   const streakTex = (() => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 48;
     const g = c.getContext('2d');
     const grad = g.createLinearGradient(0, 0, 256, 0);
-    grad.addColorStop(0, 'rgba(120,150,118,0)'); grad.addColorStop(0.35, 'rgba(120,150,118,1)');
-    grad.addColorStop(0.75, 'rgba(120,150,118,0.8)'); grad.addColorStop(1, 'rgba(120,150,118,0)');
-    g.strokeStyle = grad; g.lineCap = 'round'; g.lineWidth = 3;
+    grad.addColorStop(0, 'rgba(105,125,108,0)'); grad.addColorStop(0.35, 'rgba(105,125,108,1)');
+    grad.addColorStop(0.75, 'rgba(105,125,108,0.85)'); grad.addColorStop(1, 'rgba(105,125,108,0)');
+    g.strokeStyle = grad; g.lineCap = 'round'; g.lineWidth = 5;
     g.beginPath(); g.moveTo(6, 30); g.bezierCurveTo(70, 8, 150, 44, 250, 18); g.stroke();
-    g.lineWidth = 1.6; g.globalAlpha = 0.6;
+    g.lineWidth = 3; g.globalAlpha = 0.7;
     g.beginPath(); g.moveTo(60, 40); g.bezierCurveTo(110, 26, 160, 44, 210, 32); g.stroke();
     return new THREE.CanvasTexture(c);
   })();
   const streaks = [];
   function spawnStreak() {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: streakTex, transparent: true, depthWrite: false, opacity: 0 }));
-    const len = rand(1.6, 2.6);
+    const len = rand(2, 3.4);
     s.scale.set(len, len * 0.19, 1);
     const hw = camera.userData.halfW || 6;
     s.position.set(rand(-hw, hw - 2), rand(-1.6, 4.2), rand(-1.5, 2));
     scene.add(s);
-    streaks.push({ s, life: 0, max: rand(2.4, 3.4), peak: rand(0.16, 0.3) });
+    streaks.push({ s, life: 0, max: rand(1.4, 2.2), peak: rand(0.45, 0.75) });
+  }
+
+  /* ---------- dust & grit: fine specks whipped across the scene by the storm ---------- */
+  const DUST_N = reduceMotion ? 0 : 220;
+  const dustPos = new Float32Array(DUST_N * 3), dustSpd = new Float32Array(DUST_N), dustPh = new Float32Array(DUST_N);
+  const dustBox = () => (camera.userData.halfW || 6) + 1.5;
+  for (let i = 0; i < DUST_N; i++) {
+    const hw = dustBox();
+    dustPos.set([rand(-hw, hw), rand(-2.4, 5.5), rand(-1.8, 3)], i * 3);
+    dustSpd[i] = rand(0.6, 1.4); dustPh[i] = rand(0, 6.28);
+  }
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  const dustTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 32;
+    const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+    return new THREE.CanvasTexture(c);
+  })();
+  const dustMat = new THREE.PointsMaterial({ color: 0x9c8b6e, size: 0.15, map: dustTex, transparent: true, opacity: 0.5, depthWrite: false });
+  const dust = new THREE.Points(dustGeo, dustMat);
+  dust.frustumCulled = false;
+  if (DUST_N) scene.add(dust);
+  function updateDust(dt, t) {
+    const hw = dustBox(), sp = 3 + wind.strength * 6;
+    for (let i = 0; i < DUST_N; i++) {
+      const j = i * 3;
+      dustPos[j] += wind.dir.x * sp * dustSpd[i] * dt;
+      dustPos[j + 1] += Math.sin(t * 3 + dustPh[i]) * 0.5 * dt;
+      dustPos[j + 2] += wind.dir.y * sp * 0.3 * dustSpd[i] * dt;
+      if (dustPos[j] > hw || dustPos[j + 2] > 3.2) {
+        dustPos[j] = -hw; dustPos[j + 1] = rand(-2.4, 5.5); dustPos[j + 2] = rand(-1.8, 3);
+      }
+    }
+    dustGeo.attributes.position.needsUpdate = true;
+    dustMat.opacity = 0.45 + wind.gust * 0.4;
   }
 
   const hearts = [];
@@ -1999,7 +2067,7 @@
         // drift with the wind: gusts push sideways and hold leaves up a little longer
         const p = f.m.position, ws = windAt(p.x, t), hw = (camera.userData.halfW || 6) + 1.2;
         p.y -= f.vy * (1 - ws * 0.35) * dt;
-        p.x += (Math.sin(t * f.sway + f.ph) * 0.35 + wind.dir.x * (0.12 + ws * (f.gust ? 1.3 : 0.85))) * dt;
+        p.x += (Math.sin(t * f.sway + f.ph) * 0.35 + wind.dir.x * (0.3 + ws * (f.gust ? 2.6 : 1.9))) * dt;
         p.z += (wind.dir.y * ws * 0.3 + Math.cos(t * f.sway * 0.7 + f.ph) * 0.08) * dt;
         p.z = Math.max(-2, Math.min(3, p.z));
         const out = p.y < -2.4 || p.x > hw;
@@ -2010,19 +2078,21 @@
       const spinK = f.burst ? 1 : 1 + windAt(f.m.position.x, t) * 0.8;
       f.m.rotation.x += f.spin.x * dt * spinK; f.m.rotation.y += f.spin.y * dt * spinK; f.m.rotation.z += f.spin.z * dt * spinK;
     }
-    if (!reduceMotion && gustLeaves < 6 && Math.random() < dt * wind.gust * wind.gust * 0.9) tearLeaf();
+    // severe wind: leaves are ripped from the crown all the time, in bursts during gusts
+    if (!reduceMotion && gustLeaves < 20 && Math.random() < dt * (0.8 + wind.gust * 4)) tearLeaf();
 
-    // breeze streaks: rare in calm air, a few more when a gust rolls through
-    if (!reduceMotion && streaks.length < 4 && Math.random() < dt * (0.04 + wind.gust * 0.45)) spawnStreak();
+    // wind streaks: always some in the air, a rush of them when a gust slams through
+    if (!reduceMotion && streaks.length < 18 && Math.random() < dt * (3 + wind.gust * 5)) spawnStreak();
     for (let i = streaks.length - 1; i >= 0; i--) {
       const st = streaks[i];
       st.life += dt;
       const k = st.life / st.max;
-      st.s.position.x += wind.dir.x * (1.1 + wind.strength * 1.6) * dt;
+      st.s.position.x += wind.dir.x * (2.5 + wind.strength * 3.5) * dt;
       st.s.position.y += Math.sin(st.life * 2.1) * 0.06 * dt;
       st.s.material.opacity = Math.sin(Math.PI * Math.min(1, k)) * st.peak;
       if (k >= 1) { scene.remove(st.s); st.s.material.dispose(); streaks.splice(i, 1); }
     }
+    if (DUST_N) updateDust(dt, t);
 
     // hearts
     for (let i = hearts.length - 1; i >= 0; i--) {
