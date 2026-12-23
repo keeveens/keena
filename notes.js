@@ -62,22 +62,22 @@ window.KOALA_NOTES = {
         ],
       },
       {
-        image: 'img/test.jpeg', imageAlt: '',
+        image: 'img/img.jpeg', imageAlt: '',
         title: 'Card two',
         text: ['Write the first paragraph of this card here.', 'And an optional second paragraph here.'],
       },
       {
-        image: 'img/runaway.jpg', imageAlt: '',
+        image: 'img/img.jpeg', imageAlt: '',
         title: 'Card three',
         text: ['Write the first paragraph of this card here.'],
       },
       {
-        image: 'img/kev1.jpeg', imageAlt: '',
+        image: 'img/img.jpeg', imageAlt: '',
         title: 'Card four',
         text: ['Write the first paragraph of this card here.', 'And an optional second paragraph here.'],
       },
       {
-        image: 'img/bubblegum.png', imageAlt: '',
+        image: 'img/img.jpeg', imageAlt: '',
         title: 'Card five',
         text: ['Write the first paragraph of this card here.'],
       },

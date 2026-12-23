@@ -447,6 +447,7 @@ html, .pc-msg, .leaf-in { scrollbar-width: thin; scrollbar-color: var(--leaf) va
 .jenv {
   --w: 180px; position: absolute; aspect-ratio: 3 / 2; padding: 0; border: 0; background: none; font: inherit; cursor: pointer;
   transform: translate(-50%, -50%) rotate(var(--r, 0deg)); perspective: 900px;
+  will-change: transform;   /* keep one stable layer: the fly-in/fly-back animations then don't re-layer it mid-flip (that caused a blink) */
 }
 .jenv:disabled { cursor: default; }
 .jenv:focus-visible { outline: 3px solid var(--twine); outline-offset: 8px; border-radius: 8px; }
@@ -462,11 +463,14 @@ html, .pc-msg, .leaf-in { scrollbar-width: thin; scrollbar-color: var(--leaf) va
 .jenv-flip {
   display: block; position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
   transition: transform .75s cubic-bezier(.3,.7,.2,1) var(--d, 0s);
+  will-change: transform;
 }
 .jenv.revealed .jenv-flip { transform: rotateY(180deg); }
 .jenv.revealed { z-index: 3; }   /* stay above the growing card while they drop back into the jar */
 .jenv-face { position: absolute; inset: 0; border-radius: 6px; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
-.jenv-front { background: var(--noise), linear-gradient(160deg, #c9a474, var(--kraft) 45%, var(--kraft-d)); }
+/* rotateY(0) makes the front its own 3D plane + stacking context, so its z-indexed flap/pocket/twine/bow
+   are hidden together with it when it faces away (otherwise they can flash over the back face) */
+.jenv-front { transform: rotateY(0deg); background: var(--noise), linear-gradient(160deg, #c9a474, var(--kraft) 45%, var(--kraft-d)); }
 .jenv-front::after {               /* the pocket: covers the slip until it slides out of the top */
   content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit;
   background: var(--noise), linear-gradient(160deg, #c9a474, var(--kraft) 45%, var(--kraft-d));
