@@ -111,6 +111,51 @@
     return m;
   }
 
+  /* ---------- wind: one shared state that everything reads ---------- */
+  // dir is in the ground plane: x = screen right, y = world +z (toward the camera).
+  // strength = base breeze + slow gusts (layered incommensurate sines, shaped so
+  // gusts come and go every ~10-25 s). windAt() delays the gust along x, so a
+  // gust visibly travels across the scene instead of hitting everything at once.
+  const wind = {
+    dir: new THREE.Vector2(1, 0.22).normalize(),
+    base: 0.28,          // calm breeze that is always there
+    gustAmp: 0.72,       // added on top during a gust (strength peaks at 1)
+    travel: 5,           // gust front speed, units / s
+    gust: 0, strength: 0,
+  };
+  const windU = { uTime: { value: 0 }, uWind: { value: 0 }, uDir: { value: wind.dir } };
+  function gustAt(t) {
+    const g = Math.sin(t * 0.23) * 0.5 + Math.sin(t * 0.37 + 1.7) * 0.35
+            + Math.sin(t * 0.083 + 4.1) * 0.45 + Math.sin(t * 0.61 + 0.4) * 0.12;
+    return THREE.MathUtils.smoothstep(g, 0.05, 1.15);
+  }
+  const windAt = (x, t) => (reduceMotion ? 0 : wind.base + wind.gustAmp * gustAt(t - (x + 8) / wind.travel));
+  function updateWind(t) {
+    if (reduceMotion) { wind.gust = wind.strength = 0; windU.uWind.value = 0; return; }
+    wind.gust = gustAt(t);
+    wind.strength = wind.base + wind.gustAmp * wind.gust;
+    windU.uTime.value = t;
+    windU.uWind.value += (wind.strength - windU.uWind.value) * 0.08;   // tiny extra smoothing for shaders
+  }
+  // rotates a pivot with a wind lean plus a soft two-sine flutter.
+  // o: { x (scene x for gust delay), delay (s), lean, amp, freq, phase, bx, bz }
+  function windSway(node, t, o) {
+    const s = windAt(o.x, t - o.delay);
+    const k = 0.35 + s;
+    const fl = Math.sin(t * o.freq + o.phase) * 0.65 + Math.sin(t * o.freq * 1.73 + o.phase * 1.3) * 0.35;
+    node.rotation.z = o.bz - wind.dir.x * s * o.lean - fl * o.amp * k;
+    node.rotation.x = o.bx + wind.dir.y * s * o.lean * 0.6 + Math.sin(t * o.freq * 0.77 + o.phase + 1.1) * o.amp * 0.5 * k;
+  }
+  // injects wind into a built-in material's vertex shader
+  function windShader(mat, key, glsl, attrs = '') {
+    mat.customProgramCacheKey = () => key;
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, windU);
+      sh.vertexShader = 'uniform float uTime;\nuniform float uWind;\nuniform vec2 uDir;\n' + attrs + sh.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + glsl);
+    };
+  }
+
   /* leafy stem: curved thin branch with alternating leaves */
   // clickable branches: every mesh of a branch carries userData.branchId
   const branchHit = [], branchObjs = {};
@@ -153,7 +198,7 @@
     tip.position.copy(p); tip.quaternion.setFromUnitVectors(UP, d);
     tip.scale.setScalar(leafScale); tip.castShadow = true;
     g.add(tip);
-    sways.push({ g, id, hov: 0, phase: rand(0, 6.28), amp: rand(0.025, 0.05), base: g.rotation.z });
+    sways.push({ g, id, hov: 0, phase: rand(0, 6.28), amp: rand(0.025, 0.05), base: g.rotation.z, x: origin.x + d.x * length * 0.5 });
     if (id) {
       // generous invisible hit-tube so thin stems are easy to click
       const hit = cylinderBetween(new THREE.Vector3(), p, 0.34, 0.34, hitMat, g);
@@ -178,14 +223,26 @@
 
   // grass tufts
   const grassMats = [0x6fa05a, 0x5b9150, 0x88b566, 0x4f8548].map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 }));
+  // blades bend with the wind: displacement grows with height², plus a ripple that travels along x
+  grassMats.forEach((m, i) => windShader(m, 'grass' + i, `
+    float gh = max(position.y + 2.5, 0.0);
+    float gp = position.x * 0.9 + position.z * 0.6;
+    float gw = sin(uTime * 1.3 - gp) * 0.6 + sin(uTime * 2.1 - gp * 1.7) * 0.4;
+    float gb = (uWind * 0.5 + gw * (0.07 + uWind * 0.14)) * gh * gh * 0.2;
+    transformed.x += uDir.x * gb;
+    transformed.z += uDir.y * gb;
+    transformed.y -= abs(gb) * gh * 0.15;`));
   const grassGeo = new THREE.ConeGeometry(0.05, 1, 5);
   grassGeo.translate(0, 0.5, 0);
   const grassBuckets = grassMats.map(() => ({ pos: [], nor: [], idx: [], count: 0 }));
   const dummy = new THREE.Object3D();
+  // the envelope jar stands on the ground under the tip of the low branch (move it here)
+  const JAR_POS = new THREE.Vector3(-2.15, -2.5, 0.95), JAR_SCALE = 1.4;
   for (let i = 0; i < 130; i++) {
     const a = rand(0, Math.PI * 2), r = rand(1.8, 5.2);
     const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.8 + 0.5;
     if (Math.abs(x - 0.5) < 1.3 && z < 0.5) continue;
+    if (Math.abs(x - JAR_POS.x) < 0.75 && z > JAR_POS.z - 0.7 && z < JAR_POS.z + 2.5) continue;   // keep the jar (and the view of it) clear of tall grass
     const n = 3 + (Math.random() * 3 | 0);
     for (let k = 0; k < n; k++) {
       const bk = grassBuckets[Math.random() * grassMats.length | 0];
@@ -246,6 +303,277 @@
   leafStem(trunkPt(6.4), new THREE.Vector3(-0.1, 1, 0.1), 2.6, 0.2, world, 1.1, 'top');
   leafStem(trunkPt(3.9), new THREE.Vector3(1, 0.25, 0.3), 2.6, -0.3, world, 1.05, 'rightMid');
   leafStem(trunkPt(4.6), new THREE.Vector3(-1, 0.8, 0), 2.2, 0.5, world, 1.0, 'upperLeft');
+
+  /* ---------- canopy: layered foliage clusters (soft, painterly shading) ---------- */
+  // Each cluster is many soft puffs merged into one mesh. Vertex colours carry the
+  // painted light: cool dark greens inside / underneath / at the back, warm
+  // yellow-greens on the upper sun-facing edges. Canopy meshes are not in the
+  // raycast lists, so the clickable stems and the koala still get every click.
+  const FOLIAGE_RAMP = [0x2c5747, 0x3d764c, 0x579852, 0x7db75b, 0xaed06a, 0xdfe592].map(c => new THREE.Color(c));
+  const FOLIAGE_LIGHT = new THREE.Vector3(-0.35, 1, 0.55).normalize();
+  function rampColor(v, out) {
+    v = THREE.MathUtils.clamp(v, 0, 1) * (FOLIAGE_RAMP.length - 1);
+    const i = Math.min(FOLIAGE_RAMP.length - 2, v | 0);
+    return out.copy(FOLIAGE_RAMP[i]).lerp(FOLIAGE_RAMP[i + 1], v - i);
+  }
+  const foliageMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x16240f });   // soft fill so undersides stay green, not black
+  foliageMat.color.setScalar(1.08);
+  // per-vertex rustle: outer puffs (aFlex → 1) flutter and lean more than the core
+  windShader(foliageMat, 'foliage', `
+    float fp = dot(position, vec3(2.3, 1.7, 2.9));
+    float fl = sin(uTime * 2.2 + fp) * 0.6 + sin(uTime * 3.4 + fp * 1.3) * 0.4;
+    transformed += normal * fl * aFlex * (0.012 + uWind * 0.028);
+    transformed.x += uDir.x * aFlex * aFlex * uWind * 0.05;
+    transformed.z += uDir.y * aFlex * aFlex * uWind * 0.05;`, 'attribute float aFlex;\n');
+  const puffGeo = new THREE.SphereGeometry(1, 12, 9);
+
+  // r: cluster radius, at: cluster centre (world space), center: centre of the whole
+  // crown (for the big light gradient), bias: shifts the ramp (back layers < 0 < top layers)
+  function foliageCluster(r, at, center, bias, puffs = 11) {
+    const pos = [], nor = [], col = [], flex = [], idx = [];
+    const pp = puffGeo.attributes.position.array, pn = puffGeo.attributes.normal.array, pi = puffGeo.index.array;
+    const v = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Color(), g = new THREE.Vector3();
+    const jitter = rand(-0.04, 0.04);
+    for (let k = 0; k < puffs; k++) {
+      let px = 0, py = 0, pz = 0, pr = r * 0.62;               // first puff: the core
+      if (k > 0) {
+        const a = rand(0, Math.PI * 2), y = rand(-0.4, 1), h = Math.sqrt(1 - y * y), d = r * rand(0.36, 0.6);
+        px = Math.cos(a) * h * d; py = y * d * 0.8; pz = Math.sin(a) * h * d;
+        pr = r * rand(0.38, 0.54) * (y > 0.5 ? 0.88 : 1);
+      }
+      const inner = Math.hypot(px, py, pz) / r;                 // 0 at the core, ~0.7 at the rim
+      const base = pos.length / 3;
+      for (let q = 0; q < pp.length; q += 3) {
+        n.set(pn[q], pn[q + 1], pn[q + 2]);
+        v.set(px + pp[q] * pr, py + pp[q + 1] * pr * 0.88, pz + pp[q + 2] * pr);
+        pos.push(v.x, v.y, v.z); nor.push(n.x, n.y, n.z);
+        g.copy(v).add(at).sub(center).normalize();
+        const crown = g.dot(FOLIAGE_LIGHT) * 0.5 + 0.5;         // where on the whole crown
+        const wrap = n.dot(FOLIAGE_LIGHT) * 0.5 + 0.5;          // soft per-puff light
+        const shade = 0.14 + crown * 0.42 + wrap * (0.12 + 0.18 * inner) + inner * 0.08 + bias + jitter;
+        rampColor(shade, c); col.push(c.r, c.g, c.b);
+        flex.push(Math.min(1, v.length() / (r * 1.1)));
+      }
+      for (let q = 0; q < pi.length; q++) idx.push(pi[q] + base);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('aFlex', new THREE.Float32BufferAttribute(flex, 1));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    const m = new THREE.Mesh(geo, foliageMat);
+    m.castShadow = true; m.receiveShadow = false;
+    return m;
+  }
+
+  // sway hierarchy: crown root (barely moves) → limbs → leaf clusters (move most, a beat later)
+  const windNodes = [];              // { node, o } for windSway
+  const canopyClusters = [];         // for leaves torn loose by gusts
+  const CROWN = new THREE.Vector3(2.6, 5.0, -1.6);
+  const crownPivot = trunkPt(5.2);
+  const crown = new THREE.Group(); crown.position.copy(crownPivot); world.add(crown);
+  windNodes.push({ node: crown, o: { x: crownPivot.x, delay: 0, lean: 0.006, amp: 0.003, freq: 0.5, phase: 0, bx: 0, bz: 0 } });
+  // world-space point -> local position inside a group anchored at `anchor`
+  const rel = (p, anchor) => new THREE.Vector3().subVectors(p, anchor);
+
+  function addClusters(parent, anchor, list, delay) {
+    for (const [x, y, z, r, b] of list) {
+      const at = new THREE.Vector3(x, y, z);
+      const piv = new THREE.Group(); piv.position.copy(rel(anchor, parentAnchor(parent))); parent.add(piv);
+      const m = foliageCluster(r, at, CROWN, b, r > 0.9 ? 13 : 10);
+      m.position.copy(rel(at, anchor));
+      m.rotation.y = rand(0, 6.28);
+      piv.add(m);
+      canopyClusters.push(m);
+      windNodes.push({ node: piv, o: { x, delay, lean: 0.03 + r * 0.008, amp: 0.012 + rand(0, 0.008), freq: rand(0.8, 1.05), phase: rand(0, 6.28), bx: 0, bz: 0 } });
+    }
+  }
+  const anchors = new Map([[crown, crownPivot]]);
+  const parentAnchor = g => anchors.get(g);
+  // a tapered bark limb in its own swaying group
+  function limb(t0, end, r0, r1, clusters) {
+    const start = trunkPt(t0);
+    const g = new THREE.Group(); g.position.copy(rel(start, crownPivot)); crown.add(g);
+    anchors.set(g, start);
+    const tipLocal = rel(end, start);
+    cylinderBetween(new THREE.Vector3(), tipLocal, r0, r1, M.bark, g);
+    blob(M.bark, r1, r1, r1, tipLocal.x, tipLocal.y, tipLocal.z, g, sphereLo);
+    windNodes.push({ node: g, o: { x: start.x, delay: 0.15, lean: 0.014, amp: 0.006, freq: 0.62, phase: rand(0, 6.28), bx: 0, bz: 0 } });
+    addClusters(g, end, clusters, 0.45);   // outer clusters follow the limb a beat later
+  }
+  //        trunk t, limb end,                         r0,   r1,    clusters [x, y, z, radius, light bias]
+  limb(5.4, new THREE.Vector3(4.6, 4.4, -1.6), 0.15, 0.06, [
+    [4.8, 3.9, -1.9, 0.85, 0.0], [5.7, 4.35, -1.6, 0.7, 0.06], [4.4, 5.0, -1.45, 1.0, 0.08]]);
+  limb(5.9, new THREE.Vector3(3.5, 3.7, -2.0), 0.13, 0.05, [
+    [3.6, 3.55, -2.1, 0.9, -0.1], [2.4, 3.9, -2.35, 0.85, -0.18]]);
+  limb(6.5, new THREE.Vector3(0.6, 4.8, -1.7), 0.14, 0.05, [
+    [1.15, 4.2, -2.05, 0.85, -0.08], [0.0, 4.6, -1.85, 0.75, 0.0], [-0.85, 4.95, -1.6, 0.55, 0.08],
+    [1.8, 5.2, -2.15, 1.0, -0.1], [0.6, 5.5, -1.55, 0.85, 0.08]]);
+  limb(7.6, new THREE.Vector3(4.4, 6.2, -1.4), 0.12, 0.05, [
+    [5.4, 5.4, -1.9, 0.75, -0.04], [4.0, 6.5, -1.25, 1.0, 0.15], [3.2, 6.25, -0.45, 0.68, 0.18], [4.8, 6.3, -1.8, 0.8, 0.05]]);
+  limb(8.3, new THREE.Vector3(1.8, 6.8, -1.5), 0.11, 0.045, [
+    [2.0, 7.0, -1.5, 1.0, 0.15], [1.0, 6.4, -1.9, 0.8, 0.05], [2.8, 7.6, -1.2, 0.85, 0.25]]);
+  limb(6.9, new THREE.Vector3(-1.6, 4.3, -2.0), 0.13, 0.05, [
+    [-1.7, 4.15, -2.15, 0.9, -0.06], [-2.75, 4.45, -1.9, 0.7, 0.04], [-0.9, 3.75, -2.3, 0.75, -0.14],
+    [-1.2, 4.95, -1.75, 0.8, 0.12], [-2.2, 5.1, -2.2, 0.75, 0.06]]);
+  // deep back fillers hang off the crown itself: they give the dark, cool inner volume
+  addClusters(crown, trunkPt(6.4), [[3.2, 4.9, -2.45, 1.1, -0.22], [2.6, 6.0, -2.8, 1.3, -0.3], [1.2, 5.6, -2.7, 0.95, -0.26]], 0.3);
+
+  /* ---------- background bushes (same foliage, gentle sway from the ground) ---------- */
+  for (const [x, z, r] of [[-4.6, -2.4, 0.62], [-3.5, -3.4, 0.75], [5.0, -2.6, 0.66], [4.1, -3.5, 0.55]]) {
+    const base = new THREE.Vector3(x, -2.5, z);
+    const piv = new THREE.Group(); piv.position.copy(base); world.add(piv);
+    for (let k = 0; k < 3; k++) {
+      const at = new THREE.Vector3(x + (k - 1) * r * 0.75, -2.5 + r * (k === 1 ? 0.75 : 0.5), z + rand(-0.2, 0.2));
+      const m = foliageCluster(r * (k === 1 ? 1 : 0.78), at, base.clone().setY(-2.9), -0.24, 9);
+      m.position.copy(rel(at, base)); m.rotation.y = rand(0, 6.28);
+      piv.add(m);
+    }
+    windNodes.push({ node: piv, o: { x, delay: 0, lean: 0.02, amp: 0.012, freq: rand(0.7, 0.95), phase: rand(0, 6.28), bx: 0, bz: 0 } });
+  }
+
+  /* ---------- glass jar of kraft envelopes (click it: see "envelope jar" below) ---------- */
+  // kraft paper with speckles, a flap and twine with a bow
+  function kraftTexture() {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 176;
+    const g = c.getContext('2d');
+    g.fillStyle = '#c19a6b'; g.fillRect(0, 0, 256, 176);
+    for (let i = 0; i < 1600; i++) {
+      g.fillStyle = Math.random() < 0.5 ? `rgba(90,58,28,${rand(0.05, 0.14)})` : `rgba(240,215,170,${rand(0.05, 0.12)})`;
+      g.fillRect(rand(0, 256), rand(0, 176), rand(1, 2.4), rand(1, 2.4));
+    }
+    g.fillStyle = 'rgba(205,168,120,0.85)';                       // flap
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(128, 92); g.lineTo(256, 0); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(96,62,30,0.45)'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(2, 2); g.lineTo(128, 92); g.lineTo(254, 2); g.stroke();
+    g.strokeStyle = '#e3d0a6'; g.lineWidth = 6;                     // twine
+    g.beginPath(); g.moveTo(170, 0); g.lineTo(170, 176); g.stroke();
+    g.strokeStyle = 'rgba(150,120,80,0.6)'; g.lineWidth = 1.2;
+    for (let y = 0; y < 176; y += 5) { g.beginPath(); g.moveTo(167, y); g.lineTo(173, y + 4); g.stroke(); }
+    g.strokeStyle = '#e3d0a6'; g.lineWidth = 4;                     // bow
+    g.beginPath(); g.ellipse(156, 96, 14, 8, -0.5, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.ellipse(184, 96, 14, 8, 0.5, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(168, 100); g.lineTo(158, 130); g.moveTo(172, 100); g.lineTo(184, 128); g.stroke();
+    const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+  }
+  const kraftEdge = new THREE.MeshStandardMaterial({ color: 0xb88e5e, roughness: 1 });
+  const kraftFace = new THREE.MeshStandardMaterial({ map: kraftTexture(), roughness: 0.95, bumpMap: fuzz, bumpScale: 0.04 });
+  const envGeo = new THREE.BoxGeometry(0.34, 0.235, 0.012);
+
+  // glass: no lighting, just a fresnel rim, two soft vertical glints and a warm glow on hover
+  const glassMat = new THREE.ShaderMaterial({
+    uniforms: { uHover: { value: 0 } },
+    vertexShader: `varying vec3 vN; varying vec3 vV;
+      void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform float uHover; varying vec3 vN; varying vec3 vV;
+      void main() {
+        vec3 n = normalize(vN); if (!gl_FrontFacing) n = -n;
+        float f = pow(1.0 - abs(dot(n, normalize(vV))), 2.0);
+        float s1 = smoothstep(-0.8, -0.7, n.x) * (1.0 - smoothstep(-0.58, -0.48, n.x));
+        float s2 = (smoothstep(0.48, 0.54, n.x) * (1.0 - smoothstep(0.58, 0.64, n.x))) * 0.55;
+        float hi = s1 + s2;
+        float a = (0.05 + f * 0.5 + hi * 0.42) * (gl_FrontFacing ? 1.0 : 0.5) + uHover * (0.05 + f * 0.4);
+        vec3 col = mix(vec3(0.82, 0.93, 0.94), vec3(1.0), clamp(hi + f * 0.4, 0.0, 1.0));
+        col = mix(col, vec3(1.0, 0.93, 0.7), uHover * 0.55);
+        gl_FragColor = vec4(col, clamp(a, 0.0, 0.85));
+      }`,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  });
+
+  const jar = new THREE.Group(); jar.position.copy(JAR_POS); jar.scale.setScalar(JAR_SCALE); world.add(jar);
+  const jarBody = new THREE.Group(); jar.add(jarBody);              // the part that shakes
+  const jarEnvs = [], jarHit = [];
+  {
+    const prof = [[0, 0.005], [0.3, 0.005], [0.35, 0.04], [0.37, 0.13], [0.37, 0.72], [0.34, 0.81], [0.27, 0.87], [0.255, 0.93], [0.27, 0.97]]
+      .map(([x, y]) => new THREE.Vector2(x, y));
+    const glass = new THREE.Mesh(new THREE.LatheGeometry(prof, 48), glassMat);
+    glass.renderOrder = 5;
+    jarBody.add(glass);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.265, 0.022, 10, 40), glassMat);
+    lip.rotation.x = Math.PI / 2; lip.position.y = 0.97; lip.renderOrder = 6;
+    jarBody.add(lip);
+    // cork lid + twine wrapped round the neck with a little bow
+    const cork = new THREE.MeshStandardMaterial({ color: 0xc9a27a, roughness: 1, bumpMap: fuzz, bumpScale: 0.35 });
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.235, 0.15, 32), cork);
+    lid.position.y = 1.02; lid.castShadow = true; jarBody.add(lid);
+    const twine = new THREE.MeshStandardMaterial({ color: 0xdcc79c, roughness: 1, bumpMap: fuzz, bumpScale: 0.3 });
+    for (const y of [0.895, 0.915]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.262, 0.013, 8, 40), twine);
+      ring.rotation.x = Math.PI / 2; ring.position.y = y; jarBody.add(ring);
+    }
+    for (const sx of [-1, 1]) {
+      const loop = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.012, 8, 20), twine);
+      loop.position.set(sx * 0.05, 0.92, 0.27); loop.rotation.set(0, 0, sx * 0.5); loop.scale.set(1, 0.6, 1);
+      jarBody.add(loop);
+      const end = cylinderBetween(new THREE.Vector3(0, 0.9, 0.275), new THREE.Vector3(sx * 0.05, 0.8, 0.28), 0.01, 0.008, twine, jarBody);
+      end.castShadow = false;
+    }
+    // 10 envelopes: a lower row leaning on the glass and an upper, messier layer, faces mostly toward the camera
+    const spots = [
+      [-0.12, 0.14, 0.06, 0.25, 0.2, 0.06], [0.11, 0.14, 0.08, 0.3, -0.25, -0.05], [0.0, 0.14, -0.13, 0.15, 0.05, 0.02],
+      [-0.06, 0.15, 0.16, 0.45, 0.4, 0.1], [0.12, 0.17, -0.06, 0.2, -0.6, 0.08],
+      [-0.08, 0.38, 0.0, 0.5, 0.3, 0.25], [0.1, 0.4, 0.05, 0.6, -0.35, -0.3], [0.0, 0.45, -0.1, 0.25, 0.1, 0.12],
+      [-0.03, 0.58, 0.07, 0.9, 0.5, -0.2], [0.07, 0.62, -0.02, 0.7, -0.2, 0.4],
+    ];
+    spots.forEach(([x, y, z, rx, ry, rz], i) => {
+      const m = new THREE.Mesh(envGeo, [kraftEdge, kraftEdge, kraftEdge, kraftEdge, kraftFace, kraftEdge]);
+      m.position.set(x, y, z); m.rotation.set(-rx * 0.5, ry, rz);
+      m.castShadow = true;
+      m.userData.base = m.position.clone();
+      jarBody.add(m); jarEnvs.push(m);
+    });
+    // a generous invisible hit volume makes the whole jar easy to click
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.44, 1.2, 16), hitMat);
+    hit.position.y = 0.58; hit.userData.jar = true;
+    jar.add(hit); jarHit.push(hit);
+
+    // little wooden sign on a stick, pushed into the cork: "check-your-luck jar"
+    const signTex = (() => {
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 176;
+      const g = cv.getContext('2d');
+      const tx = new THREE.CanvasTexture(cv); tx.anisotropy = 4;
+      const seed = Array.from({ length: 26 }, () => [rand(0.08, 0.22), rand(1, 3), rand(0, 176), rand(2, 7), rand(0.006, 0.016), rand(0, 6)]);
+      const draw = () => {
+      const grad = g.createLinearGradient(0, 0, 0, 176);
+      grad.addColorStop(0, '#d9ad78'); grad.addColorStop(1, '#c08f58');
+      g.fillStyle = grad; g.fillRect(0, 0, 512, 176);
+      for (const [op, lw, y, a, f, ph] of seed) {                  // wood grain (same grain on redraw)
+        g.strokeStyle = `rgba(120,75,35,${op})`; g.lineWidth = lw;
+        g.beginPath();
+        for (let x = 0; x <= 512; x += 16) g.lineTo(x, y + Math.sin(x * f + ph) * a);
+        g.stroke();
+      }
+      g.fillStyle = 'rgba(110,68,30,0.35)';                        // a knot
+      g.beginPath(); g.ellipse(440, 132, 14, 7, 0.2, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(90,55,25,0.55)'; g.lineWidth = 8; g.strokeRect(4, 4, 504, 168);
+      g.fillStyle = '#5a3818'; g.textAlign = 'center'; g.textBaseline = 'middle';   // burnt-in lettering
+      g.font = '800 56px Fraunces, Georgia, serif';
+      g.fillText('check-your-luck', 256, 70);
+      g.font = 'italic 700 46px Fraunces, Georgia, serif';
+      g.fillText('~ jar ~', 256, 130);
+      for (const [x, y] of [[22, 22], [490, 22], [22, 154], [490, 154]]) {   // nail heads
+        g.fillStyle = '#6d5a48'; g.beginPath(); g.arc(x, y, 6, 0, Math.PI * 2); g.fill();
+        g.fillStyle = 'rgba(255,255,255,.35)'; g.beginPath(); g.arc(x - 2, y - 2, 2, 0, Math.PI * 2); g.fill();
+      }
+      tx.needsUpdate = true;
+      };
+      draw();
+      if (document.fonts) document.fonts.load('800 64px Fraunces').then(draw, () => {});   // redraw once the web font is in
+      return tx;
+    })();
+    const wood = new THREE.MeshStandardMaterial({ color: 0xb98652, roughness: 1, bumpMap: fuzz, bumpScale: 0.3 });
+    const signFace = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.95 });
+    const sign = new THREE.Group(); sign.position.set(0.04, 1.08, 0.02); jarBody.add(sign);   // pivot at the cork
+    const stick = cylinderBetween(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.1, 0), 0.024, 0.02, wood, sign);
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.23, 0.035), [wood, wood, wood, wood, signFace, wood]);
+    plank.position.set(0, 0.16, 0.025); plank.rotation.z = -0.03; plank.castShadow = true;
+    sign.add(plank);
+    sign.rotation.y = 0.12; sign.scale.setScalar(1.25);
+    [stick, plank].forEach(m => { m.userData.jar = true; jarHit.push(m); });   // clicking the sign opens the jar too
+    windNodes.push({ node: sign, o: { x: JAR_POS.x, delay: 0.2, lean: 0.03, amp: 0.02, freq: 0.9, phase: 1.3, bx: 0, bz: 0 } });
+  }
 
   /* ---------- koala ---------- */
   const koala = new THREE.Group();
@@ -393,6 +721,54 @@
     ears.push({ ear, sx, baseZ: ear.rotation.z });
   }
 
+  /* ---------- christmas hat (soft, fuzzy, matches the koala's blob style) ---------- */
+  const hatRed = new THREE.MeshStandardMaterial({ color: 0xe23b32, roughness: 0.95, bumpMap: fuzz, bumpScale: 0.16 });
+  const hatWhite = new THREE.MeshStandardMaterial({ color: 0xfdfbf6, roughness: 1, bumpMap: fuzz, bumpScale: 0.25 });
+  const hat = new THREE.Group();
+  hat.position.set(0.02, 0.74, 0.02);
+  hat.rotation.set(0.1, 0, 0.12);          // sits upright, tilted a touch so the tip flops to the right
+  head.add(hat);
+  {
+    // cone that droops sideways: a cylinder bent along its height
+    const H = 1.75, BR = 0.74, segs = 32;
+    const bendAt = t => ({ x: t * t * 1.15, y: 1 - t * t * 0.38, z: t * t * 0.12 });
+    const cone = new THREE.CylinderGeometry(0.07, BR, H, 36, segs, true);
+    cone.translate(0, H / 2, 0);
+    const p = cone.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), t = y / H;
+      const b = bendAt(t);
+      // puffy dome near the base, then the tip flops over to the side
+      const swell = 1 + Math.sin(Math.min(1, t * 1.5) * Math.PI) * 0.14;
+      p.setX(i, p.getX(i) * swell + b.x);
+      p.setZ(i, p.getZ(i) * swell * 0.88 + b.z);
+      p.setY(i, y * b.y);
+    }
+    cone.computeVertexNormals();
+    const coneM = new THREE.Mesh(cone, hatRed);
+    coneM.castShadow = true;
+    hat.add(coneM);
+    // fluffy brim: a soft core ring + puffs, like the ear rims
+    const RX = 0.84, RZ = 0.74;
+    const core = new THREE.Mesh(new THREE.TorusGeometry(1, 0.17, 14, 48), hatWhite);
+    core.rotation.x = Math.PI / 2; core.scale.set(RX, RZ, 1.05);
+    core.position.y = 0.06; core.castShadow = true;
+    hat.add(core);
+    for (let i = 0; i < 26; i++) {
+      const a = (i / 26) * Math.PI * 2;
+      const s = rand(0.15, 0.2);
+      blob(hatWhite, s, s * 0.95, s, Math.cos(a) * RX * 1.03, 0.06 + rand(-0.04, 0.05), Math.sin(a) * RZ * 1.03, hat, sphereLo);
+    }
+    // pompom at the drooping tip
+    const tb = bendAt(1), tip = new THREE.Vector3(tb.x + 0.04, H * tb.y - 0.02, tb.z);
+    const pom = new THREE.Group(); pom.position.copy(tip); hat.add(pom);
+    blob(hatWhite, 0.24, 0.24, 0.24, 0, 0, 0, pom, sphereMid);
+    for (let i = 0; i < 14; i++) {
+      const v = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(0.2);
+      blob(hatWhite, 0.09, 0.09, 0.09, v.x, v.y, v.z, pom, sphereLo);
+    }
+  }
+
   // koala materials: squash targets
   const meshesForRay = [];
   koala.traverse(o => { if (o.isMesh) meshesForRay.push(o); });
@@ -535,6 +911,42 @@
   const ambientCount = reduceMotion ? 0 : 11;
   for (let i = 0; i < ambientCount; i++) makeFallingLeaf();
 
+  // during a gust a few leaves tear loose from the crown and ride the wind off-screen
+  let gustLeaves = 0;
+  const gustTmp = new THREE.Vector3();
+  function tearLeaf() {
+    const c = pick(canopyClusters);
+    c.getWorldPosition(gustTmp);
+    const f = makeFallingLeaf();
+    f.m.position.set(gustTmp.x + rand(-0.5, 0.5), gustTmp.y + rand(-0.6, 0.2), gustTmp.z + rand(0.3, 0.9));
+    f.gust = true; f.vy = rand(0.15, 0.32);
+    gustLeaves++;
+  }
+
+  /* ---------- breeze streaks: soft hand-drawn wind lines, mostly during gusts ---------- */
+  const streakTex = (() => {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 48;
+    const g = c.getContext('2d');
+    const grad = g.createLinearGradient(0, 0, 256, 0);
+    grad.addColorStop(0, 'rgba(120,150,118,0)'); grad.addColorStop(0.35, 'rgba(120,150,118,1)');
+    grad.addColorStop(0.75, 'rgba(120,150,118,0.8)'); grad.addColorStop(1, 'rgba(120,150,118,0)');
+    g.strokeStyle = grad; g.lineCap = 'round'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(6, 30); g.bezierCurveTo(70, 8, 150, 44, 250, 18); g.stroke();
+    g.lineWidth = 1.6; g.globalAlpha = 0.6;
+    g.beginPath(); g.moveTo(60, 40); g.bezierCurveTo(110, 26, 160, 44, 210, 32); g.stroke();
+    return new THREE.CanvasTexture(c);
+  })();
+  const streaks = [];
+  function spawnStreak() {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: streakTex, transparent: true, depthWrite: false, opacity: 0 }));
+    const len = rand(1.6, 2.6);
+    s.scale.set(len, len * 0.19, 1);
+    const hw = camera.userData.halfW || 6;
+    s.position.set(rand(-hw, hw - 2), rand(-1.6, 4.2), rand(-1.5, 2));
+    scene.add(s);
+    streaks.push({ s, life: 0, max: rand(2.4, 3.4), peak: rand(0.16, 0.3) });
+  }
+
   const hearts = [];
   function spawnHeart(origin) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTex, transparent: true, depthWrite: false }));
@@ -559,7 +971,7 @@
   }
   let allHit = null, hoverBranch = null;
   function pickAt(clientX, clientY) {
-    allHit = allHit || pcHit.concat(branchHit, meshesForRay);
+    allHit = allHit || pcHit.concat(jarHit, branchHit, meshesForRay);
     const r = canvas.getBoundingClientRect();
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
@@ -568,17 +980,19 @@
     const o = h.object;
     if (o.userData.branchId) return { kind: 'branch', id: o.userData.branchId, hit: h };
     if (o.userData.mailbox) return { kind: 'pc', hit: h };
+    if (o.userData.jar) return { kind: 'jar', hit: h };
     return { kind: 'koala', hit: h };
   }
   window.addEventListener('pointermove', e => {
     pushPointer(e);
     if (!dragging && e.target === canvas) {
-      const pk = zoomId ? null : pickAt(e.clientX, e.clientY);
+      const pk = zoomId || JR.mode !== 'idle' ? null : pickAt(e.clientX, e.clientY);
       pcHover = !!pk && pk.kind === 'pc';
+      jarHover = !!pk && pk.kind === 'jar';
       hoverBranch = pk && pk.kind === 'branch' ? pk.id : null;
       canvas.style.cursor = zoomId ? 'zoom-out' : pk ? 'pointer' : '';
     }
-    if (dragging && !zoomId) {
+    if (dragging && !zoomId && JR.mode === 'idle') {
       const dx = e.clientX - lastX; lastX = e.clientX;
       dragMoved += Math.abs(dx);
       yawTarget = THREE.MathUtils.clamp(yawTarget + dx * 0.009, -1.1, 1.1);
@@ -601,9 +1015,11 @@
 
   function tapAt(e) {
     if (zoomId) { closeBranch(); return; }
+    if (JR.mode !== 'idle') return;
     const pk = pickAt(e.clientX, e.clientY);
     if (!pk) return;
     if (pk.kind === 'pc') { openPostcardFx(); return; }
+    if (pk.kind === 'jar') { openJar(); return; }
     if (pk.kind === 'branch') { openBranch(pk.id); return; }
     boop(!!pk.hit.object.userData.nose, pk.hit.point);
     react();
@@ -715,7 +1131,7 @@
     const toPx = v => ({ x: (v.x * 0.5 + 0.5) * r.width, y: (-v.y * 0.5 + 0.5) * r.height });
     head.getWorldPosition(bTmp);
     const hc = toPx(hTmp.copy(bTmp).project(camera));
-    const top = toPx(hTmp.set(bTmp.x, bTmp.y + 1.5, bTmp.z).project(camera));
+    const top = toPx(hTmp.set(bTmp.x, bTmp.y + 2.05, bTmp.z).project(camera));   // clears the ears and the hat
     const rad = Math.abs(toPx(hTmp.set(bTmp.x + 1.45, bTmp.y, bTmp.z).project(camera)).x - hc.x);
     const w = bubbleBox.offsetWidth, h = bubbleBox.offsetHeight;
     let x = THREE.MathUtils.clamp(top.x, w / 2 + 8, r.width - w / 2 - 8), y = top.y, side = false;
@@ -941,6 +1357,271 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && zoomId) closeBranch(); });
   // trap Tab on the close button while the card is open
   brEl.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); brClose.focus(); } });
+  }
+
+  /* ---------- envelope jar: shake + zoom -> blur -> draw 5 envelopes -> pick one -> card ---------- */
+  // Card content lives in notes.js (KOALA_NOTES.jar.cards). These are only fallbacks.
+  const JAR_CFG = Object.assign({
+    hint: 'Pick an envelope',
+    sub: 'one of them is meant for you today',
+    cards: [
+      { image: null, title: 'A little note', text: ['Edit the jar cards in notes.js.'] },
+    ],
+  }, N.jar || {});
+  const JAR_DRAW = Math.min(5, JAR_CFG.cards.length);
+  const JR = { mode: 'idle', p: 0, goal: 0, shakeT: 0, shakeDur: 1.7, els: [], last: null };
+  let jarHover = false, jarHoverK = 0;
+  const jarZoomDur = reduceMotion ? 0.001 : 1.9;
+  const paras = t => (Array.isArray(t) ? t : String(t || '').split(/\n\s*\n/)).filter(Boolean);
+  function shuffled(a) {                        // Fisher–Yates: every order equally likely
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+
+  // overlay markup is built here so index.html stays untouched
+  const jarUI = document.createElement('div');
+  jarUI.className = 'jar-ui'; jarUI.hidden = true;
+  jarUI.innerHTML = `
+    <div class="jar-veil"></div>
+    <div class="jar-head"><h2 class="jar-title"></h2><p class="jar-sub"></p></div>
+    <div class="jar-stage"></div>
+    <button class="jar-x" type="button" aria-label="Put the envelopes back">&times;</button>
+    <article class="jar-card" role="dialog" aria-modal="true" aria-label="Your card" hidden>
+      <div class="jc-glow" aria-hidden="true"></div>
+      <button class="jar-card-x" type="button" aria-label="Close card">&times;</button>
+      <div class="jar-card-in">
+        <img class="jar-card-img" alt="" hidden>
+        <h2 class="jar-card-title"></h2>
+        <div class="jar-card-text"></div>
+        <p class="jar-card-sign" aria-hidden="true">&#10047;</p>
+      </div>
+    </article>`;
+  document.body.appendChild(jarUI);
+  const jarStage = jarUI.querySelector('.jar-stage'), jarCard = jarUI.querySelector('.jar-card');
+  const jarX = jarUI.querySelector('.jar-x'), jarCardX = jarUI.querySelector('.jar-card-x');
+  jarUI.querySelector('.jar-title').textContent = fmt(JAR_CFG.hint);
+  jarUI.querySelector('.jar-sub').textContent = fmt(JAR_CFG.sub || '');
+
+  const jarTmp = new THREE.Vector3();
+  function jarMouthPx() {                       // where the jar's mouth is on screen, in viewport px
+    const r = canvas.getBoundingClientRect();
+    jar.localToWorld(jarTmp.set(0, 0.9, 0)).project(camera);
+    return { x: r.left + (jarTmp.x * 0.5 + 0.5) * r.width, y: r.top + (-jarTmp.y * 0.5 + 0.5) * r.height };
+  }
+  function jarSlots(n) {                        // a gentle fan on wide screens, 3 + 2 rows on narrow ones
+    const vw = innerWidth, vh = innerHeight, narrow = vw < 720;
+    const out = [];
+    if (!narrow) {
+      const w = Math.min(220, (vw - 100) / (n + 0.8)), gap = w * 0.16;
+      for (let i = 0; i < n; i++) {
+        const k = i - (n - 1) / 2;
+        out.push({ x: vw / 2 + k * (w + gap), y: vh * 0.54 + Math.abs(k) * w * 0.07, r: k * 3.5, w });
+      }
+    } else {
+      const w = Math.min(150, (vw - 40) / 3.3), gap = w * 0.12, h = w * 0.7;
+      for (let i = 0; i < n; i++) {
+        const row = i < 3 ? 0 : 1, inRow = row ? n - 3 : Math.min(3, n), k = (row ? i - 3 : i) - (inRow - 1) / 2;
+        out.push({ x: vw / 2 + k * (w + gap), y: vh * 0.5 + (row - 0.5) * (h + gap * 2.2), r: k * 4, w });
+      }
+    }
+    return out;
+  }
+  function placeEnv(el, s) {
+    el.style.left = s.x + 'px'; el.style.top = s.y + 'px';
+    el.style.width = s.w + 'px'; el.style.setProperty('--w', s.w + 'px'); el.style.setProperty('--r', s.r + 'deg');
+  }
+  window.addEventListener('resize', () => {
+    if (JR.mode === 'pick') { const sl = jarSlots(JR.els.length); JR.els.forEach((el, i) => placeEnv(el, sl[i])); }
+    if (glowOn) buildCardGlow();
+  });
+
+  function openJar() {
+    if (JR.mode !== 'idle' || zoomId || (postcardUI && !pcEl.hidden) || fx.phase !== 'idle') return;
+    JR.mode = 'zoom'; JR.goal = 1; JR.shakeT = reduceMotion ? JR.shakeDur : 0;
+    JR.last = document.activeElement;
+    pop(false); blip(0); hint.classList.add('hide');
+    yawTarget = 0; jarHover = false; hoverBranch = null; pcHover = false;
+    canvas.style.cursor = '';
+  }
+  // called from the loop once the camera is close enough
+  function showJarOverlay() {
+    JR.mode = 'pick';
+    jarUI.hidden = false; void jarUI.offsetWidth; jarUI.classList.add('on');
+    const order = shuffled(JAR_CFG.cards.map((c, i) => i)).slice(0, JAR_DRAW);   // new order on every refresh and every draw
+    const slots = jarSlots(JAR_DRAW), from = jarMouthPx();
+    jarStage.innerHTML = ''; JR.els = [];
+    order.forEach((ci, i) => {
+      const card = JAR_CFG.cards[ci];
+      const el = document.createElement('button');
+      el.type = 'button'; el.className = 'jenv';
+      el.setAttribute('aria-label', `Envelope ${i + 1} of ${JAR_DRAW}`);
+      el.innerHTML = `<span class="jenv-lift"><span class="jenv-flip">
+          <span class="jenv-face jenv-front">
+            <span class="jenv-flap"></span>
+            <span class="jenv-slip"></span>
+            <span class="jenv-twine"></span><span class="jenv-bow"><b></b><b></b></span>
+          </span>
+          <span class="jenv-face jenv-back"><img alt=""><span class="jenv-peek"></span></span>
+        </span></span>`;
+      const img = el.querySelector('.jenv-back img');
+      if (card.image) img.src = card.image; else img.remove();
+      el.querySelector('.jenv-peek').textContent = fmt(card.title || paras(card.text)[0] || '').slice(0, 42);
+      el.dataset.card = ci;
+      placeEnv(el, slots[i]);
+      jarStage.appendChild(el); JR.els.push(el);
+      const dx = from.x - slots[i].x, dy = from.y - slots[i].y;
+      el.animate([
+        { transform: `translate(-50%,-50%) translate(${dx}px, ${dy}px) rotate(${rand(-40, 40)}deg) scale(.12)`, opacity: 0 },
+        { opacity: 1, offset: 0.25 },
+        { transform: `translate(-50%,-50%) translate(${dx * 0.3}px, ${dy * 0.3 - 90}px) rotate(${slots[i].r * -2}deg) scale(.8)`, offset: 0.6 },
+        { transform: `translate(-50%,-50%) rotate(${slots[i].r}deg)`, opacity: 1 },
+      ], { duration: reduceMotion ? 1 : 1000, delay: reduceMotion ? 0 : 500 + i * 170, easing: 'cubic-bezier(.25,.75,.3,1)', fill: 'backwards' });
+      setTimeout(() => { const m = jarEnvs[jarEnvs.length - 1 - i]; if (m && JR.mode !== 'idle') m.visible = false; }, reduceMotion ? 0 : 500 + i * 170);
+      el.addEventListener('click', () => chooseEnv(el));
+    });
+    setTimeout(() => { if (JR.els[0] && JR.mode === 'pick') JR.els[0].focus({ preventScroll: true }); }, reduceMotion ? 0 : 900);
+  }
+
+  function flyBack(el, delay) {                  // an envelope drops back into the jar
+    const r = el.getBoundingClientRect(), to = jarMouthPx();
+    const dx = to.x - (r.left + r.width / 2), dy = to.y - (r.top + r.height / 2);
+    const rot = getComputedStyle(el).getPropertyValue('--r') || '0deg';
+    const a = el.animate([
+      { transform: `translate(-50%,-50%) rotate(${rot})`, opacity: 1 },
+      { transform: `translate(-50%,-50%) translate(${dx * 0.35}px, ${dy * 0.35 - 70}px) rotate(${rand(-30, 30)}deg) scale(.7)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(-50%,-50%) translate(${dx}px, ${dy}px) rotate(${rand(-60, 60)}deg) scale(.1)`, opacity: 0 },
+    ], { duration: reduceMotion ? 1 : 900, delay: reduceMotion ? 0 : delay, easing: 'cubic-bezier(.45,0,.55,1)', fill: 'forwards' });
+    a.onfinish = () => {
+      el.remove();
+      const m = jarEnvs.find(e => !e.visible); if (m) m.visible = true;
+    };
+  }
+
+  function chooseEnv(chosen) {
+    if (JR.mode !== 'pick') return;
+    JR.mode = 'reveal'; blip(1);
+    jarUI.classList.add('chosen');
+    const others = JR.els.filter(el => el !== chosen);
+    others.forEach((el, i) => { el.disabled = true; el.style.setProperty('--d', (i * 0.09) + 's'); el.classList.add('revealed'); });
+    others.forEach((el, i) => flyBack(el, 1250 + i * 120));   // seen face-up first, then home to the jar
+    chosen.disabled = true; chosen.classList.add('opening');
+    setTimeout(() => openJarCard(chosen), reduceMotion ? 0 : 1100);
+  }
+
+  function openJarCard(fromEl) {
+    if (JR.mode !== 'reveal') return;           // closed in the meantime
+    const card = JAR_CFG.cards[+fromEl.dataset.card] || {};
+    const img = jarCard.querySelector('.jar-card-img');
+    if (card.image) { img.src = card.image; img.alt = card.imageAlt || ''; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); }
+    const title = jarCard.querySelector('.jar-card-title');
+    title.textContent = fmt(card.title || ''); title.hidden = !card.title;
+    const box = jarCard.querySelector('.jar-card-text'); box.innerHTML = '';
+    for (const t of paras(card.text)) { const p = document.createElement('p'); p.textContent = fmt(t); box.appendChild(p); }
+    jarCard.classList.remove('ready');
+    jarCard.hidden = false; jarCard.scrollTop = 0;
+    // FLIP: grow from the envelope's rectangle to the whole screen
+    const r = fromEl.getBoundingClientRect(), vw = innerWidth, vh = innerHeight;
+    const sx = r.width / vw, sy = r.height / vh, dx = r.left + r.width / 2 - vw / 2, dy = r.top + r.height / 2 - vh / 2;
+    jarCard.animate([
+      { transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})`, borderRadius: '40px', opacity: 0.4 },
+      { opacity: 1, offset: 0.3 },
+      { transform: 'none', borderRadius: '0px', opacity: 1 },
+    ], { duration: reduceMotion ? 1 : 850, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    fromEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: reduceMotion ? 1 : 350, fill: 'forwards' });
+    setTimeout(() => {
+      if (JR.mode !== 'reveal') return;
+      jarCard.classList.add('ready'); JR.mode = 'card';
+      startCardGlow();
+      jarCardX.focus({ preventScroll: true });
+      fromEl.remove(); JR.els = [];
+    }, reduceMotion ? 0 : 650);
+  }
+
+  /* ---------- clover glow around the open card ---------- */
+  // An SVG overlay fixed to the card's edge (pointer-events: none, below the close button).
+  // Comet trails = stacked translucent strokes on one dashed path; the dash pattern repeats
+  // every 500 of pathLength=1000 and the animation moves exactly 1000, so the loop is seamless.
+  // Motes ride the same path with SMIL <animateMotion>, also endlessly.
+  const cardGlow = jarCard.querySelector('.jc-glow');
+  let glowOn = false, glowOff = 0;
+  const LEAF = 'M0 0C-1.2-1.4-3.6-1.6-3.6-3.6C-3.6-5-2.2-5.9-1-5.3C-.4-5-.1-4.6 0-4.2C.1-4.6.4-5 1-5.3C2.2-5.9 3.6-5 3.6-3.6C3.6-1.6 1.2-1.4 0 0Z';
+  function buildCardGlow() {
+    const w = innerWidth, h = innerHeight;                   // the open card always fills the screen (it may still be mid-grow right now)
+    const b = parseFloat(getComputedStyle(jarCard).borderTopWidth) || 12;
+    const i = b + 1, r = Math.min(22, b * 1.6);                 // follows the seam between kraft border and paper
+    const d = `M${i + r} ${i}H${w - i - r}A${r} ${r} 0 0 1 ${w - i} ${i + r}V${h - i - r}A${r} ${r} 0 0 1 ${w - i - r} ${h - i}` +
+              `H${i + r}A${r} ${r} 0 0 1 ${i} ${h - i - r}V${i + r}A${r} ${r} 0 0 1 ${i + r} ${i}Z`;
+    const trail = c => `<path class="jc-t ${c}" d="${d}" pathLength="1000"/>`;
+    const ride = (dur, begin, body, k) => `<g class="jc-mote" style="--k:${k}"><animateMotion dur="${dur}s" begin="-${begin}s" repeatCount="indefinite"><mpath href="#jcPath"/></animateMotion><g class="jc-bob"><g class="jc-spin">${body}</g></g></g>`;
+    const clover = `<g class="jc-clover">${[0, 90, 180, 270].map(a => `<path d="${LEAF}" transform="rotate(${a})"/>`).join('')}<circle r="1.1" fill="#fff4cf"/></g>`;
+    const spark = '<path class="jc-spark" d="M0-5L1.2-1.2 5 0 1.2 1.2 0 5-1.2 1.2-5 0-1.2-1.2Z"/>';
+    cardGlow.innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">
+      <defs><path id="jcPath" d="${d}"/></defs>
+      <path class="jc-base" d="${d}"/>
+      ${trail('jc-wide')}${trail('jc-mid')}${trail('jc-core')}${trail('jc-head')}
+      ${reduceMotion ? '' : [
+        ride(34, 2, clover, 0), ride(34, 13.5, clover, 1), ride(34, 25, clover, 2),
+        ride(23, 4, spark, 3), ride(23, 9.7, spark, 4), ride(23, 15.4, spark, 5), ride(23, 21, spark, 6),
+      ].join('')}
+    </svg>`;
+  }
+  function startCardGlow() {
+    clearTimeout(glowOff);
+    glowOn = true; buildCardGlow();
+    void cardGlow.offsetWidth; cardGlow.classList.add('on');
+  }
+  function stopCardGlow() {
+    if (!glowOn) return;
+    glowOn = false; cardGlow.classList.remove('on');
+    glowOff = setTimeout(() => { cardGlow.innerHTML = ''; }, 600);    // fully torn down once faded
+  }
+
+  function closeJar() {
+    if (JR.mode === 'idle' || JR.mode === 'closing') return;
+    const wasZooming = JR.mode === 'zoom';
+    JR.mode = 'closing';
+    stopCardGlow();
+    if (!jarCard.hidden) {
+      jarCard.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96) translateY(14px)' }],
+        { duration: reduceMotion ? 1 : 380, easing: 'ease-in', fill: 'forwards' })
+        .onfinish = () => { jarCard.hidden = true; jarCard.getAnimations().forEach(a => a.cancel()); };
+    }
+    [...jarStage.querySelectorAll('.jenv')].forEach((el, i) => { el.disabled = true; if (!el.classList.contains('opening')) flyBack(el, i * 80); });
+    jarUI.classList.remove('on');
+    setTimeout(() => {
+      jarUI.hidden = true; jarUI.classList.remove('chosen'); jarStage.innerHTML = ''; JR.els = [];
+      jarEnvs.forEach(m => { m.visible = true; });
+      JR.goal = 0;                                // camera glides back once the veil has lifted
+    }, wasZooming || reduceMotion ? 0 : 650);
+    if (JR.last && JR.last.focus) JR.last.focus({ preventScroll: true });
+  }
+  jarX.addEventListener('click', closeJar);
+  jarCardX.addEventListener('click', closeJar);
+  document.addEventListener('keydown', e => {
+    if (JR.mode === 'idle') return;
+    if (e.key === 'Escape') closeJar();
+  });
+
+  // per-frame: hover glow, shake, zoom progress. Returns nothing; the camera block reads JR.
+  function updateJar(dt, t) {
+    jarHoverK += ((jarHover && JR.mode === 'idle' ? 1 : 0) - jarHoverK) * Math.min(1, dt * 8);
+    const glint = reduceMotion ? 0 : Math.pow(Math.max(0, Math.sin(t * 0.7)), 24) * 0.35;   // a soft "I'm clickable" shimmer now and then
+    glassMat.uniforms.uHover.value = Math.max(jarHoverK, glint * (JR.mode === 'idle' ? 1 : 0));
+    jar.scale.setScalar(JAR_SCALE * (1 + jarHoverK * 0.045));
+    // shake: a gentle rumble that swells and fades
+    let env = 0;
+    if (JR.shakeT < JR.shakeDur) { JR.shakeT += dt; env = Math.pow(Math.sin(Math.PI * Math.min(1, JR.shakeT / JR.shakeDur)), 0.8); }
+    JR.shake = env;
+    jarBody.rotation.z = (Math.sin(t * 17) * 0.6 + Math.sin(t * 26 + 1) * 0.4) * 0.05 * env + Math.sin(t * 3) * 0.02 * jarHoverK;
+    jarBody.rotation.x = Math.sin(t * 13 + 2) * 0.03 * env;
+    jarEnvs.forEach((m, i) => {
+      m.position.y = m.userData.base.y + Math.abs(Math.sin(t * 19 + i * 1.7)) * 0.02 * env + Math.sin(t * 2.4 + i) * 0.004 * jarHoverK;
+    });
+    // zoom progress
+    const dz = JR.goal - JR.p;
+    JR.p += Math.sign(dz) * Math.min(Math.abs(dz), dt / (JR.goal ? jarZoomDur : jarZoomDur * 0.8));
+    if (JR.mode === 'zoom' && JR.p > 0.82) showJarOverlay();
+    if (JR.mode === 'closing' && JR.goal === 0 && JR.p <= 0) JR.mode = 'idle';
   }
 
   /* ---------- mailbox animation: letters burst out, one postcard stays ---------- */
@@ -1209,6 +1890,7 @@
     camera.aspect = w / h;
     const dist = Math.max(12.5, 3.9 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
     camera.userData.dist = dist;
+    camera.userData.halfW = dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
     placeMailbox();
     camera.updateProjectionMatrix();
   }
@@ -1228,6 +1910,7 @@
   let first = true, frameNo = 0;
   const tmp = new THREE.Vector3();
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), zPos = new THREE.Vector3(), zLook = new THREE.Vector3();
+  const jarPos = new THREE.Vector3(), jarLook = new THREE.Vector3();
 
   function frame() {
     requestAnimationFrame(frame);
@@ -1272,6 +1955,7 @@
     }
 
     updateMailbox(dt, t);
+    updateJar(dt, t);
 
     // waving (greeting, after clicks, and every so often on its own)
     if (N.autoWave && !dragging && !bubbleOn && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }
@@ -1283,10 +1967,16 @@
     head.rotation.z += waveAmt * 0.07;
     armR.rotation.z = Math.sin(t * 1.1 + 1) * -0.02;
 
-    // leaves sway
+    // wind: canopy, limbs, bushes and stems all read the same state
+    updateWind(t);
+    if (!reduceMotion) for (const w of windNodes) windSway(w.node, t, w.o);
+
+    // leaves sway (wind lean + flutter; hover still makes a branch wiggle)
     for (const s of sways) {
       s.hov += ((s.id && s.id === hoverBranch ? 1 : 0) - s.hov) * Math.min(1, dt * 8);
-      s.g.rotation.z = s.base + (reduceMotion ? 0 : Math.sin(t * 0.9 + s.phase) * s.amp * (1 + s.hov * 2.5));
+      const ws = windAt(s.x, t - 0.3);
+      s.g.rotation.z = s.base + (reduceMotion ? 0 : -wind.dir.x * ws * 0.045
+        + Math.sin(t * 0.9 + s.phase) * s.amp * (0.55 + ws * 0.6) * (1 + s.hov * 2.5));
       s.g.scale.setScalar(1 + s.hov * 0.05);
     }
 
@@ -1306,11 +1996,32 @@
         f.life -= dt;
         if (f.life <= 0 || f.m.position.y < -2.4) { scene.remove(f.m); falling.splice(i, 1); continue; }
       } else {
-        f.m.position.y -= f.vy * dt;
-        f.m.position.x += Math.sin(t * f.sway + f.ph) * 0.4 * dt;
-        if (f.m.position.y < -2.4) { f.m.position.set(rand(-4.5, 4.5), 5.2, rand(-1.5, 2.5)); }
+        // drift with the wind: gusts push sideways and hold leaves up a little longer
+        const p = f.m.position, ws = windAt(p.x, t), hw = (camera.userData.halfW || 6) + 1.2;
+        p.y -= f.vy * (1 - ws * 0.35) * dt;
+        p.x += (Math.sin(t * f.sway + f.ph) * 0.35 + wind.dir.x * (0.12 + ws * (f.gust ? 1.3 : 0.85))) * dt;
+        p.z += (wind.dir.y * ws * 0.3 + Math.cos(t * f.sway * 0.7 + f.ph) * 0.08) * dt;
+        p.z = Math.max(-2, Math.min(3, p.z));
+        const out = p.y < -2.4 || p.x > hw;
+        if (out && f.gust) { scene.remove(f.m); falling.splice(i, 1); gustLeaves--; continue; }
+        if (p.y < -2.4) p.set(rand(-hw, hw * 0.6), 5.2, rand(-1.5, 2.5));
+        else if (p.x > hw) p.set(-hw, rand(0, 4.5), rand(-1.5, 2.5));
       }
-      f.m.rotation.x += f.spin.x * dt; f.m.rotation.y += f.spin.y * dt; f.m.rotation.z += f.spin.z * dt;
+      const spinK = f.burst ? 1 : 1 + windAt(f.m.position.x, t) * 0.8;
+      f.m.rotation.x += f.spin.x * dt * spinK; f.m.rotation.y += f.spin.y * dt * spinK; f.m.rotation.z += f.spin.z * dt * spinK;
+    }
+    if (!reduceMotion && gustLeaves < 6 && Math.random() < dt * wind.gust * wind.gust * 0.9) tearLeaf();
+
+    // breeze streaks: rare in calm air, a few more when a gust rolls through
+    if (!reduceMotion && streaks.length < 4 && Math.random() < dt * (0.04 + wind.gust * 0.45)) spawnStreak();
+    for (let i = streaks.length - 1; i >= 0; i--) {
+      const st = streaks[i];
+      st.life += dt;
+      const k = st.life / st.max;
+      st.s.position.x += wind.dir.x * (1.1 + wind.strength * 1.6) * dt;
+      st.s.position.y += Math.sin(st.life * 2.1) * 0.06 * dt;
+      st.s.material.opacity = Math.sin(Math.PI * Math.min(1, k)) * st.peak;
+      if (k >= 1) { scene.remove(st.s); st.s.material.dispose(); streaks.splice(i, 1); }
     }
 
     // hearts
@@ -1336,6 +2047,21 @@
       zPos.set(zLook.x + pointer.x * 0.12, zLook.y + 0.05 - pointer.y * 0.08, F.z + zoomDist);
       camPos.lerp(zPos, e); camLook.lerp(zLook, e);
       camPos.y += Math.sin(Math.PI * e) * 0.35;      // small arc so the move feels cinematic
+    }
+    // jar close-up: a slow glide down to the jar, slightly from above so you look into it
+    if (JR.p > 0) {
+      const e = easeIO(JR.p);
+      jar.localToWorld(jarLook.set(0, 0.5, 0));
+      const jd = camera.aspect < 0.85 ? 4.8 : 3.3;
+      jarPos.set(jarLook.x + 0.3 + pointer.x * 0.08, jarLook.y + 0.75 - pointer.y * 0.05, jarLook.z + jd);
+      camPos.lerp(jarPos, e); camLook.lerp(jarLook, e);
+      camPos.y += Math.sin(Math.PI * e) * 0.25;
+    }
+    if (JR.shake > 0) {                              // the gentle "earthquake"
+      const a = 0.04 * JR.shake;
+      camPos.x += (Math.sin(t * 21) * 0.6 + Math.sin(t * 33 + 1.3) * 0.4) * a;
+      camPos.y += (Math.sin(t * 27 + 2) * 0.6 + Math.sin(t * 38) * 0.4) * a * 0.7;
+      camLook.x += Math.sin(t * 24 + 0.5) * a * 0.4;
     }
     camera.position.copy(camPos);
     camera.lookAt(camLook);

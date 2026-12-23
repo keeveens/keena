@@ -43,6 +43,47 @@ window.KOALA_NOTES = {
     lowBranch: { title: 'The napping branch', text: 'This sturdy branch holds Keena for up to twenty hours of sleep a day. It has never once complained.', image: null },
   },
 
+  // The glass jar of envelopes under the low branch. Clicking it draws 5 envelopes; the visitor
+  // picks one and its card opens full screen. Edit the 5 cards below:
+  //   image : path to a picture (relative to index.html) or a URL; null = no picture
+  //   title : optional heading ('' or leave it out for none)
+  //   text  : 1–2 paragraphs, one string per paragraph
+  // {name} works here too. Which envelope holds which card is shuffled on every draw.
+  jar: {
+    hint: 'Pick an envelope',
+    sub: 'one of them is meant for you today',
+    cards: [
+      {
+        image: 'img/img.jpeg', imageAlt: '',
+        title: 'Card one',
+        text: [
+          'Write the first paragraph of this card here.',
+          'And an optional second paragraph here.',
+        ],
+      },
+      {
+        image: 'img/test.jpeg', imageAlt: '',
+        title: 'Card two',
+        text: ['Write the first paragraph of this card here.', 'And an optional second paragraph here.'],
+      },
+      {
+        image: 'img/runaway.jpg', imageAlt: '',
+        title: 'Card three',
+        text: ['Write the first paragraph of this card here.'],
+      },
+      {
+        image: 'img/kev1.jpeg', imageAlt: '',
+        title: 'Card four',
+        text: ['Write the first paragraph of this card here.', 'And an optional second paragraph here.'],
+      },
+      {
+        image: 'img/bubblegum.png', imageAlt: '',
+        title: 'Card five',
+        text: ['Write the first paragraph of this card here.'],
+      },
+    ],
+  },
+
   // The postcard leaning against the tree (click it to open the popup).
   postcard: {
     // When this message was posted. Visitors who haven't read it yet see the koala

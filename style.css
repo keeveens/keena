@@ -412,3 +412,176 @@ html, .pc-msg, .leaf-in { scrollbar-width: thin; scrollbar-color: var(--leaf) va
   ::-webkit-scrollbar-thumb { background: var(--leaf); border: 3px solid var(--cream); border-radius: 999px; }
   ::-webkit-scrollbar-thumb:hover { background: var(--leaf-deep); }
 }
+
+/* ---------- envelope jar: veil, drawn envelopes, fullscreen card ---------- */
+.jar-ui {
+  --kraft: #c19a6b; --kraft-d: #b88e5e; --kraft-l: #cdab7e; --twine: #e3d0a6; --slip: #fbf6ea;
+  --noise: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .22 0 0 0 0 .1 0 0 0 .28 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  position: fixed; inset: 0; z-index: 40;
+}
+.jar-ui[hidden], .jar-card[hidden] { display: none; }
+.jar-veil {
+  position: absolute; inset: 0; opacity: 0; transition: opacity .9s ease;
+  background: radial-gradient(ellipse 80% 70% at 50% 55%, rgba(46,34,22,.38), rgba(22,16,10,.66));
+  -webkit-backdrop-filter: blur(10px) saturate(.9); backdrop-filter: blur(10px) saturate(.9);
+}
+.jar-ui.on .jar-veil { opacity: 1; }
+.jar-head {
+  position: absolute; left: 0; right: 0; top: clamp(40px, 12vh, 120px); padding: 0 20px; text-align: center; color: #fbf3e2;
+  pointer-events: none; opacity: 0; transform: translateY(10px); transition: opacity .7s ease .9s, transform .7s ease .9s;
+}
+.jar-ui.on .jar-head { opacity: 1; transform: none; }
+.jar-ui.chosen .jar-head { opacity: 0; transition: opacity .3s ease; }
+.jar-title { font: 800 clamp(1.6rem, 4vw, 2.4rem)/1.1 "Fraunces", serif; letter-spacing: -.02em; text-shadow: 0 3px 18px rgba(0,0,0,.35); }
+.jar-sub { font: italic 600 clamp(.85rem, 2vw, 1rem)/1.4 "Nunito", sans-serif; opacity: .8; margin-top: 6px; }
+.jar-x {
+  position: absolute; top: 18px; right: 18px; width: 42px; height: 42px; border-radius: 50%; cursor: pointer;
+  border: 2px solid rgba(255,245,225,.5); background: rgba(255,245,225,.12); color: #fbf3e2; font: 700 1.5rem/1 "Fraunces", serif;
+  opacity: 0; transition: opacity .5s ease .8s, background .2s, transform .25s;
+}
+.jar-ui.on .jar-x { opacity: .75; }
+.jar-x:hover, .jar-x:focus-visible { opacity: 1; background: rgba(255,245,225,.25); transform: rotate(90deg); outline: none; }
+.jar-ui.chosen .jar-x { opacity: 0; pointer-events: none; transition: opacity .2s; }
+
+/* a drawn envelope: plain kraft back with a flap and twine + bow */
+.jenv {
+  --w: 180px; position: absolute; aspect-ratio: 3 / 2; padding: 0; border: 0; background: none; font: inherit; cursor: pointer;
+  transform: translate(-50%, -50%) rotate(var(--r, 0deg)); perspective: 900px;
+}
+.jenv:disabled { cursor: default; }
+.jenv:focus-visible { outline: 3px solid var(--twine); outline-offset: 8px; border-radius: 8px; }
+.jenv-lift {
+  display: block; width: 100%; height: 100%;
+  filter: drop-shadow(0 10px 14px rgba(0,0,0,.35));
+  transition: transform .4s cubic-bezier(.2,1.3,.4,1), filter .4s ease;
+}
+.jenv:not(:disabled):hover .jenv-lift, .jenv:not(:disabled):focus-visible .jenv-lift {
+  transform: translateY(-14px) rotate(-2deg) scale(1.06); filter: drop-shadow(0 22px 22px rgba(0,0,0,.4));
+}
+.jenv.opening .jenv-lift { transform: translateY(-18px) scale(1.12); }
+.jenv-flip {
+  display: block; position: relative; width: 100%; height: 100%; transform-style: preserve-3d;
+  transition: transform .75s cubic-bezier(.3,.7,.2,1) var(--d, 0s);
+}
+.jenv.revealed .jenv-flip { transform: rotateY(180deg); }
+.jenv.revealed { z-index: 3; }   /* stay above the growing card while they drop back into the jar */
+.jenv-face { position: absolute; inset: 0; border-radius: 6px; -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+.jenv-front { background: var(--noise), linear-gradient(160deg, #c9a474, var(--kraft) 45%, var(--kraft-d)); }
+.jenv-front::after {               /* the pocket: covers the slip until it slides out of the top */
+  content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit;
+  background: var(--noise), linear-gradient(160deg, #c9a474, var(--kraft) 45%, var(--kraft-d));
+  box-shadow: inset 0 0 0 1px rgba(90,58,28,.28), inset 0 -10px 18px rgba(90,58,28,.16);
+}
+.jenv-flap {
+  position: absolute; left: 0; right: 0; top: 0; height: 58%; z-index: 3; transform-origin: 50% 0;
+  background: var(--noise), linear-gradient(180deg, var(--kraft-l), #c7a273);
+  clip-path: polygon(0 0, 100% 0, 50% 100%); border-radius: 6px 6px 0 0;
+  transition: transform .65s cubic-bezier(.45,.1,.25,1);
+}
+.jenv-flap::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(96,62,30,.22), transparent 30%); }
+.jenv-slip {
+  position: absolute; left: 9%; right: 9%; top: 8%; bottom: 8%; z-index: 1; border-radius: 3px;
+  background: linear-gradient(var(--slip), #f3ead6); box-shadow: 0 1px 3px rgba(80,55,30,.3);
+  transition: transform .7s cubic-bezier(.3,.8,.3,1) .25s;
+}
+.jenv.opening .jenv-flap { transform: rotateX(180deg); z-index: 0; }
+.jenv.opening .jenv-slip { transform: translateY(-42%); }
+.jenv-twine {
+  position: absolute; top: 0; bottom: 0; left: 66%; width: calc(var(--w) * .025); z-index: 4;
+  background: repeating-linear-gradient(160deg, var(--twine) 0 3px, #c9b283 3px 4px); box-shadow: 0 0 1px rgba(80,55,30,.4);
+  transition: opacity .3s ease, transform .4s ease;
+}
+.jenv-bow { position: absolute; left: 66%; top: 56%; z-index: 5; width: 0; height: 0; transition: opacity .3s ease, transform .4s ease; }
+.jenv-bow b {
+  position: absolute; top: calc(var(--w) * -.04); width: calc(var(--w) * .11); height: calc(var(--w) * .07);
+  border: calc(var(--w) * .014) solid var(--twine); border-radius: 50%;
+}
+.jenv-bow b:first-child { right: 0; transform: rotate(-24deg); }
+.jenv-bow b:last-child { left: calc(var(--w) * .025); transform: rotate(24deg); }
+.jenv.opening .jenv-twine, .jenv.opening .jenv-bow { opacity: 0; transform: translateY(12px); }
+.jenv-back {
+  transform: rotateY(180deg); display: flex; flex-direction: column; gap: 5%; padding: 6%;
+  background: var(--noise), linear-gradient(var(--slip), #f1e6cf); box-shadow: inset 0 0 0 2px var(--kraft-d);
+}
+.jenv-back img { flex: 1 1 0; min-height: 0; width: 100%; object-fit: cover; border-radius: 3px; }
+.jenv-peek {
+  font: 700 calc(var(--w) * .068)/1.2 "Fraunces", serif; color: #6b4a2b; text-align: center;
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+
+/* the chosen card, full screen */
+.jar-card {
+  position: fixed; inset: 0; z-index: 2; overflow-y: auto; overscroll-behavior: contain; transform-origin: 50% 50%;
+  border: clamp(8px, 1.4vw, 16px) solid var(--kraft);
+  background: var(--noise), radial-gradient(ellipse at 50% 0%, #fffdf7, var(--slip) 55%, #f2e8d2);
+  box-shadow: inset 0 0 0 2px rgba(227,208,166,.9), inset 0 0 0 6px rgba(193,154,107,.25);
+  color: var(--ink);
+}
+.jar-card-in {
+  max-width: 680px; margin: 0 auto; padding: clamp(60px, 10vh, 104px) clamp(24px, 5vw, 48px) 72px;
+  opacity: 0; transform: translateY(16px); transition: opacity .6s ease, transform .6s ease;
+}
+.jar-card.ready .jar-card-in { opacity: 1; transform: none; }
+.jar-card-img {
+  /* portrait 1080x1600 (27:40): as tall as the screen comfortably allows, never stretched */
+  display: block; aspect-ratio: 1080 / 1600; width: min(100%, calc(76vh * 1080 / 1600)); height: auto;
+  object-fit: cover; margin: 0 auto 32px;
+  border: 8px solid #fff; border-radius: 10px; transform: rotate(-1deg);
+  box-shadow: 0 16px 30px -14px rgba(70,45,20,.5);
+}
+.jar-card-img[hidden] { display: none; }
+.jar-card-title { font: 800 clamp(1.6rem, 4vw, 2.3rem)/1.12 "Fraunces", serif; letter-spacing: -.015em; color: #6b4a2b; margin-bottom: 16px; }
+.jar-card-title[hidden] { display: none; }
+.jar-card-text p { font: 600 clamp(1rem, 2.2vw, 1.14rem)/1.75 "Nunito", sans-serif; color: #43392f; }
+.jar-card-text p + p { margin-top: 1.05em; }
+.jar-card-sign { margin-top: 30px; text-align: center; color: var(--kraft-d); font-size: 1.5rem; }
+.jar-card-x {
+  position: fixed; top: clamp(18px, 3vw, 30px); right: clamp(18px, 3vw, 30px); z-index: 3;
+  width: 44px; height: 44px; border-radius: 50%; cursor: pointer;
+  border: 2px solid var(--kraft-d); background: rgba(251,246,234,.92); color: #6b4a2b; font: 700 1.5rem/1 "Fraunces", serif;
+  box-shadow: 0 4px 12px -4px rgba(70,45,20,.4); transition: transform .25s cubic-bezier(.2,1.5,.4,1), background .2s;
+}
+.jar-card-x:hover { transform: rotate(90deg) scale(1.06); background: #fff; }
+.jar-card-x:focus-visible { outline: 3px solid var(--kraft); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  .jar-veil, .jar-head, .jar-x, .jenv-lift, .jenv-flip, .jenv-flap, .jenv-slip, .jar-card-in { transition: none; }
+}
+
+/* ---------- clover glow tracing the open card's edge ---------- */
+.jc-glow {
+  position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 1.1s ease;
+}
+.jc-glow.on { opacity: 1; }
+.jc-glow svg { position: absolute; inset: 0; overflow: visible; }
+/* soft breathing light along the whole seam */
+.jc-base { fill: none; stroke: #74c495; stroke-width: 2; opacity: .5; animation: jcBreathe 5.5s ease-in-out infinite alternate; }
+.jc-glow::before {
+  content: ""; position: absolute; inset: clamp(8px, 1.4vw, 16px); border-radius: 18px;
+  box-shadow: inset 0 0 18px 1px rgba(120, 205, 155, .28), inset 0 0 46px rgba(255, 236, 180, .18), 0 0 14px rgba(150, 220, 175, .25);
+  animation: jcBreathe 5.5s ease-in-out infinite alternate;
+}
+@keyframes jcBreathe { from { opacity: .45; } to { opacity: 1; } }
+/* comet trails: same speed, heads lined up by delay (62.5 units/s), tails fading emerald -> mint -> gold-white */
+.jc-t { fill: none; stroke-linecap: round; animation: jcRun 16s linear infinite; }
+.jc-wide { stroke: #3f9e6c; stroke-width: 14; opacity: .22; stroke-dasharray: 190 310; }
+.jc-mid  { stroke: #5cbf86; stroke-width: 5;  opacity: .55; stroke-dasharray: 150 350; animation-delay: -.64s; }
+.jc-core { stroke: #e3b24a; stroke-width: 2.4; opacity: .95; stroke-dasharray: 90 410;  animation-delay: -1.6s; }
+.jc-head { stroke: #fbe7a6; stroke-width: 6; opacity: 1; stroke-dasharray: 1 499;   animation-delay: -2.97s; }
+@keyframes jcRun { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -1000; } }
+/* drifting motes: tiny clovers + sparkles */
+.jc-clover path { fill: #5fb37f; stroke: #fffbe8; stroke-width: .4; }
+.jc-clover { transform: scale(2); opacity: .95; }
+.jc-spark { fill: #eec25a; }
+.jc-bob { animation: jcBob 4.2s ease-in-out infinite alternate; animation-delay: calc(var(--k) * -.7s); }
+.jc-spin {
+  transform-box: fill-box; transform-origin: center;
+  animation: jcSpin 11s linear infinite, jcTwinkle 3.1s ease-in-out infinite alternate;
+  animation-delay: calc(var(--k) * -1.3s), calc(var(--k) * -.45s);
+}
+@keyframes jcBob { from { transform: translate(0, -4px); } to { transform: translate(3px, 4px); } }
+@keyframes jcSpin { to { transform: rotate(360deg); } }
+@keyframes jcTwinkle { from { opacity: .25; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .jc-t:not(.jc-base) { display: none; }
+  .jc-base, .jc-glow::before { animation: none; opacity: .8; }
+}
