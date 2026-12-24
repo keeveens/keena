@@ -111,7 +111,7 @@ window.KOALA_NOTES = {
     ],
     
     links: [
-      { label: '5-Minutes Read', url: 'https://monoculus.substack.com/p/i-can-handle-you?utm_source=ig&utm_medium=social&utm_content=link_in_bio&fbclid=PAdGRleAWYHdZleHRuA2FlbQIxMQBwZG9mAmZkaWQWUUroUM1sWxDwUBhE1ZJbWMc0wTzISHNydGMGYXBwX2lkDzEyNDAyNDU3NDI4NzQxNAABp2rrlTHTwDbdd9WcJWNyFO0yIGXqugT48fxVkuJGtG5Ct-dwyj1f-6HqKC0E_aem_WUW7OlqLzFj1bqFK5VETGg&utm_id=97760_v0_s00_e0_tv3' },
+      { label: 'No Link(s) For Today', url: 'null' },
      
     ],
     signoff: 'With Love,',
