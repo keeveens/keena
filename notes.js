@@ -14,7 +14,7 @@ window.KOALA_NOTES = {
   // Bubble the koala shows when someone arrives. It disappears `seconds` after they first entered.
   // Use text: '' to turn it off.
   greeting: {
-    text: 'There you are! I saved a sunny spot on this branch just for you, N. How are you doing? I hope your Wednesday will go well!',
+    text: 'Lucky Thursday? I Heard That You Are on A Day Off Today…Well I Hope You\’ll Enjoy This Short Break Before Being Back on Duty Again, Doctor.',
     seconds: 15,
   },
   bubbleColor: '#e6d3a8',   // fill colour of the speech bubble (text stays dark, so keep it light)
@@ -23,7 +23,7 @@ window.KOALA_NOTES = {
   // Background song. Drop your file into the /audio folder and point `src` at it.
   // Browsers only allow sound after the visitor's first click/tap, so it starts then.
   music: {
-    src: 'audio/song2.mp3',   // '' (empty) = no music
+    src: 'audio/song.mp3',   // '' (empty) = no music
     title: 'Japanese Denim -  Daniel Caesar',               // optional, shown as a tooltip on the speaker button
     volume: 0.5,            // 0 – 1
     loop: true,
@@ -34,12 +34,12 @@ window.KOALA_NOTES = {
   // and shows the message on a leaf-shaped card; closing zooms back out. `image` is optional (null = none).
   // Use {name} for the koala's name. Leave a branch out to show a friendly default.
   branches: {
-    top:       { title: 'I have to Lead the Kiss?',           text: 'well ofc!! i\’ve never wanting to become a leader so bad in my life HAHAHAHAHA. i\’ll be a greater leader than abraham lincoln i think…', image : null },
-    rightHigh: { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    rightMid:  { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    upperLeft: { title: 'Call Me!',     text: 'i hope today theres no more suspicious & weird guy forcing you to have a convo and also following you everywhere making u feel uncomfortable. you call me immediately if you ever face that condition again! put it on speaker and i\’ll make him to play his phone in a split second.', image: null },
-    leftTall:  { title: 'BRANCHED',      text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    leftLow:   { title: 'SCENT TIME!',         text: 'your specific scent! i only can choose one picture back then, heres the full one! i think you will give like a strong musk-ambery scent and a little hint of floral-ish vanilla similar like the le labo lys41. and also your base notes & skincent will be very ambery with pathchouli on top of it!', image: 'img/Amber.png' },
+    top:       { title: 'BRANCHED',           text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image : null },
+    rightHigh: { title: 'Poem Branch!',          text: 'I\’m not sure my heart belongs to me anymore, not when it\’s this full of you. It reaches for you in corners of the world no one else has been, somewhere between what\’s real and what I can only imagine. Past all reason, it moves through quiet dreams and borrowed time, saying your name in a language only longing understands.', image: null },
+    rightMid:  { title: 'Reminder!',          text: 'Dont Forget to send me the 10 photos okayy?! Im so invested i could drown myself in those pictures rn.', image: "img/photokev.jpeg" },
+    upperLeft: { title: 'BRANCHED!',     text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    leftTall:  { title: 'Loom Bloom',      text: 'Keena told me that she\’ve been planting our favorite flowers lately, she even waters them since days ago! I already told her that i like the flowers blooming around her tree, what about you?', image: null },
+    leftLow:   { title: 'BRANCHED',         text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
     lowBranch: { title: 'The napping branch', text: 'This sturdy branch holds Keena for up to twenty hours of sleep a day. It has never once complained.', image: null },
   },
 
@@ -98,15 +98,16 @@ window.KOALA_NOTES = {
     },
 
     // Front of the card: the picture, and the caption used on both the popup and the 3D card.
-    front: { image: 'img/runaway.jpg', alt: 'Keena the koala napping in a gum tree', caption: 'Hi Cutie, Flip Me!' },
+    front: { image: 'img/nabii.jpeg', alt: 'Keena the koala napping in a gum tree', caption: 'Floppy Flip Me!' },
     readHint: 'click to read →',   // small line on the 3D card
 
     // Back of the card.
-    title: 'Hello Beautiful',
+    title: 'The Not-So-Innocent Woman!',
     body: [
-      "Thinking of you keeps me awake, dreaming of you keeps my asleep, being with you keeps me alive. ",
-      "I\’ve written a substack article from months ago, maybe if you have some spare time you can read it a bit. the inspiration of that writing is from two of my favorite novel (The Alchemist & The Little Prince) and it gave me the idea to write about it. ",
-      "i just want you to know that i can handle you. Oh there are 3 branches for today, make sure you read all of em!"
+      "You know i think fate put me in a surprisingly weird way, so when you told me about your third account last night, and i typed the username, the first thing that was on my head is im really shocked and i just cant put off a smile from my face. Even tho maybe you did it unintentionally to put that username ofc.",
+      "So theres a reason why i really love to rewatch nevertheless, because i really like the concept and the way they explain the semiotics of a Butterfly. I even researched about the anatomy of it, and researches about that too. Funfact! They remember being caterpillars, and i think it is quite fascinating, and when you think of it, it is really related to the Drama.",
+      "나비 (Na-bi) is the word for it in Korean, soo the way you separate the dot between your username is reminding me of that K-Drama HAHAHAHAHA.  well ofc i dont wanna manifest the wild actions of songkang in that drama like you tease me last night! but i really liked the ending of them being together and im rooting just for the ending…",
+      "ps. if theres a scene that i could recreate with you from that drama, i\’d say it\’s the candy scene (you can search it up on tiktok in case you forgot about it)."
     ],
     
     links: [

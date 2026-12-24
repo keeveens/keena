@@ -375,10 +375,15 @@ body {
 }
 .leaf-text { font: 700 clamp(.95rem, 2.2vw, 1.08rem)/1.55 "Nunito", sans-serif; color: #36452f; }
 .leaf-card .b-img { margin-bottom: 12px; max-height: 150px; }
+/* right-mid branch: landscape 1920x1080 (16:9) photo frame, scaled to fit the card */
+.leaf-card[data-branch="rightMid"] { width: min(620px, 100%); border-radius: 4px 25% 4px 25% / 4px 30% 4px 30%; }
+.leaf-card[data-branch="rightMid"] .b-img {
+  width: min(100%, 75vh); height: auto; max-height: none; aspect-ratio: 1920 / 1080; object-fit: cover;
+}
 
 @media (max-width: 760px), (max-aspect-ratio: 4/5) {
   .branch-ui { place-items: end center; padding: 16px 18px 20px; }
-  .leaf-card { width: min(430px, 100%); min-height: 0; padding: 34px 34px 38px 42px; }
+  .leaf-card, .leaf-card[data-branch="rightMid"] { width: min(430px, 100%); min-height: 0; padding: 34px 34px 38px 42px; }
   .leaf-card .leaf-in { max-height: calc(46vh - 90px); overflow-y: auto; padding: 2px 4px 2px 0; }
   .leaf-stem { display: none; }
 }

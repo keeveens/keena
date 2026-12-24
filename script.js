@@ -118,18 +118,16 @@
   // gust visibly travels across the scene instead of hitting everything at once.
   const wind = {
     dir: new THREE.Vector2(1, 0.22).normalize(),
-    base: 0.8,           // severe weather: a strong wind that never lets up
-    gustAmp: 0.9,        // violent gusts on top (strength peaks at ~1.7)
-    travel: 10,          // gust front speed, units / s
+    base: 0.28,          // calm breeze that is always there
+    gustAmp: 0.72,       // added on top during a gust (strength peaks at 1)
+    travel: 5,           // gust front speed, units / s
     gust: 0, strength: 0,
   };
   const windU = { uTime: { value: 0 }, uWind: { value: 0 }, uDir: { value: wind.dir } };
   function gustAt(t) {
-    t *= 2.2;            // gusts roll in much more often
     const g = Math.sin(t * 0.23) * 0.5 + Math.sin(t * 0.37 + 1.7) * 0.35
-            + Math.sin(t * 0.083 + 4.1) * 0.45 + Math.sin(t * 0.61 + 0.4) * 0.12
-            + Math.sin(t * 1.9 + 2.3) * 0.12;                 // short buffets inside each gust
-    return THREE.MathUtils.smoothstep(g, -0.1, 1.05);
+            + Math.sin(t * 0.083 + 4.1) * 0.45 + Math.sin(t * 0.61 + 0.4) * 0.12;
+    return THREE.MathUtils.smoothstep(g, 0.05, 1.15);
   }
   const windAt = (x, t) => (reduceMotion ? 0 : wind.base + wind.gustAmp * gustAt(t - (x + 8) / wind.travel));
   function updateWind(t) {
@@ -144,10 +142,9 @@
   function windSway(node, t, o) {
     const s = windAt(o.x, t - o.delay);
     const k = 0.35 + s;
-    const f = o.freq * 2.4;                    // severe wind: branches thrash instead of swaying
-    const fl = Math.sin(t * f + o.phase) * 0.65 + Math.sin(t * f * 1.73 + o.phase * 1.3) * 0.35;
+    const fl = Math.sin(t * o.freq + o.phase) * 0.65 + Math.sin(t * o.freq * 1.73 + o.phase * 1.3) * 0.35;
     node.rotation.z = o.bz - wind.dir.x * s * o.lean - fl * o.amp * k;
-    node.rotation.x = o.bx + wind.dir.y * s * o.lean * 0.6 + Math.sin(t * f * 0.77 + o.phase + 1.1) * o.amp * 0.5 * k;
+    node.rotation.x = o.bx + wind.dir.y * s * o.lean * 0.6 + Math.sin(t * o.freq * 0.77 + o.phase + 1.1) * o.amp * 0.5 * k;
   }
   // injects wind into a built-in material's vertex shader
   function windShader(mat, key, glsl, attrs = '') {
@@ -230,7 +227,7 @@
   grassMats.forEach((m, i) => windShader(m, 'grass' + i, `
     float gh = max(position.y + 2.5, 0.0);
     float gp = position.x * 0.9 + position.z * 0.6;
-    float gw = sin(uTime * 3.2 - gp) * 0.6 + sin(uTime * 5.3 - gp * 1.7) * 0.4;
+    float gw = sin(uTime * 1.3 - gp) * 0.6 + sin(uTime * 2.1 - gp * 1.7) * 0.4;
     float gb = (uWind * 0.5 + gw * (0.07 + uWind * 0.14)) * gh * gh * 0.2;
     transformed.x += uDir.x * gb;
     transformed.z += uDir.y * gb;
@@ -246,6 +243,7 @@
     const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.8 + 0.5;
     if (Math.abs(x - 0.5) < 1.3 && z < 0.5) continue;
     if (Math.abs(x - JAR_POS.x) < 0.75 && z > JAR_POS.z - 0.7 && z < JAR_POS.z + 2.5) continue;   // keep the jar (and the view of it) clear of tall grass
+    if (Math.hypot(x + 4.25, z - 1.75) < 1.15) continue;   // the giant celosia grows here
     const n = 3 + (Math.random() * 3 | 0);
     for (let k = 0; k < n; k++) {
       const bk = grassBuckets[Math.random() * grassMats.length | 0];
@@ -324,7 +322,7 @@
   // per-vertex rustle: outer puffs (aFlex → 1) flutter and lean more than the core
   windShader(foliageMat, 'foliage', `
     float fp = dot(position, vec3(2.3, 1.7, 2.9));
-    float fl = sin(uTime * 5.0 + fp) * 0.6 + sin(uTime * 7.6 + fp * 1.3) * 0.4;
+    float fl = sin(uTime * 2.2 + fp) * 0.6 + sin(uTime * 3.4 + fp * 1.3) * 0.4;
     transformed += normal * fl * aFlex * (0.012 + uWind * 0.028);
     transformed.x += uDir.x * aFlex * aFlex * uWind * 0.05;
     transformed.z += uDir.y * aFlex * aFlex * uWind * 0.05;`, 'attribute float aFlex;\n');
@@ -436,6 +434,309 @@
     }
     windNodes.push({ node: piv, o: { x, delay: 0, lean: 0.02, amp: 0.012, freq: rand(0.7, 0.95), phase: rand(0, 6.28), bx: 0, bz: 0 } });
   }
+
+  /* ---------- flowers: giant lilies by the mailbox + small blooms in the grass ---------- */
+  // Each group is merged into one vertex-coloured mesh (one draw call). aSway = height that drives
+  // the bend, plant x, plant z, flutter. A bloom uses the height of the stem tip it sits on, so it
+  // rides the stem as one piece instead of shearing.
+  function floraBatch() {
+    const pos = [], nor = [], col = [], sway = [], idx = [], v = new THREE.Vector3(), c = new THREE.Color();
+    return {
+      // paint(c, u, v) sets the colour; h: fixed bend height, or null to use each vertex's own height
+      add(geo, matrix, paint, plant, h = null, flex = 0) {
+        const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv, base = pos.length / 3;
+        const nm = new THREE.Matrix3().getNormalMatrix(matrix);
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i).applyMatrix4(matrix); pos.push(v.x, v.y, v.z);
+          sway.push(h === null ? Math.max(0, v.y) : h, plant.x, plant.z, flex * uv.getY(i));
+          v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
+          paint(c, uv.getX(i), uv.getY(i)); col.push(c.r, c.g, c.b);
+        }
+        for (let i = 0; i < geo.index.count; i++) idx.push(geo.index.getX(i) + base);
+      },
+      mesh(key, glsl) {
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        g.setAttribute('aSway', new THREE.Float32BufferAttribute(sway, 4));
+        g.setIndex(idx);
+        const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
+        const m = new THREE.Mesh(g, mat);
+        // the shadow pass bends the same way, so petals never catch a stale shadow of themselves
+        m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+        windShader(mat, key, glsl, 'attribute vec4 aSway;\n');
+        // thin petals let light through: a little of their own colour fills the shaded side
+        const bend = mat.onBeforeCompile;
+        mat.onBeforeCompile = sh => {
+          bend(sh);
+          sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += vColor * 0.24;');
+        };
+        windShader(m.customDepthMaterial, key + 'Depth', glsl, 'attribute vec4 aSway;\n');
+        m.castShadow = true; m.receiveShadow = true;
+        m.position.y = ground.position.y;
+        world.add(m);
+        return m;
+      },
+    };
+  }
+  // a curved sheet: f(s 0..1 along, w -1..1 across, out) -> point. Petals and leaves are all sheets.
+  function sheet(ns, nw, f) {
+    const g = new THREE.PlaneGeometry(1, 1, nw, ns), p = g.attributes.position, uv = g.attributes.uv, o = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) { f(uv.getY(i), uv.getX(i) * 2 - 1, o); p.setXYZ(i, o.x, o.y, o.z); }
+    g.computeVertexNormals();
+    return g;
+  }
+  const mix = (a, b, k) => a + (b - a) * k;
+  const flat = hex => { const k = new THREE.Color(hex); return c => c.copy(k); };
+  const fade = (from, to) => { const a = new THREE.Color(from), b = new THREE.Color(to); return (c, u, v) => c.copy(a).lerp(b, v); };
+  const mat4 = (p, q, s = 1) => new THREE.Matrix4().compose(p, q, new THREE.Vector3(s, s, s));
+  const spinY = a => new THREE.Quaternion().setFromAxisAngle(UP, a);
+  const aim = (dir, spin = 0) => new THREE.Quaternion().setFromUnitVectors(UP, dir.clone().normalize()).multiply(spinY(spin));
+  const NO_TURN = new THREE.Matrix4();
+
+  // tapered tube along a curve (uv.y runs from base to tip)
+  function stemGeo(curve, r0, r1, segs, sides) {
+    const g = new THREE.TubeGeometry(curve, segs, 1, sides, false), p = g.attributes.position, uv = g.attributes.uv, o = new THREE.Vector3(), q = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      const k = Math.floor(i / (sides + 1)) / segs;
+      curve.getPointAt(k, q);
+      o.fromBufferAttribute(p, i).sub(q).multiplyScalar(mix(r0, r1, k)).add(q);
+      p.setXYZ(i, o.x, o.y, o.z); uv.setXY(i, uv.getY(i), k);
+    }
+    return g;
+  }
+  // arching blade leaf, growing out along +z
+  const bladeGeo = (len, width, droop) => sheet(9, 2, (s, w, o) => {
+    const wd = width * Math.pow(Math.sin(Math.PI * Math.min(1, s * 0.93 + 0.07)), 0.7);
+    o.set(w * wd, len * (s * 0.95 - s * s * droop), len * (s * 0.22 + s * s * 0.5) + Math.abs(w) * wd * 0.35);
+  });
+
+  /* giant lilies */
+  // trumpet petal: hugs the axis (+y), then flares and curls back at the tip
+  const lilyPetal = width => sheet(10, 4, (s, w, o) => {
+    const wd = width * Math.pow(Math.sin(Math.PI * (0.1 + 0.9 * Math.pow(s, 0.85))), 0.8);
+    const r = 0.05 + 0.13 * s + 0.44 * Math.pow(s, 2.6);
+    o.set(w * wd, 0.9 * s - 0.3 * Math.pow(s, 4), r - w * w * wd * 0.3 + (1 - Math.abs(w)) * 0.015);
+  });
+  const lilyInner = lilyPetal(0.285), lilyOuter = lilyPetal(0.215);
+  const filamentGeo = stemGeo(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, 0.1, 0.02), new THREE.Vector3(0, 0.5, 0.05), new THREE.Vector3(0, 0.74, 0.17)), 0.013, 0.009, 5, 4);
+  const antherGeo = new THREE.SphereGeometry(1, 7, 5); antherGeo.scale(0.045, 0.02, 0.022); antherGeo.translate(0, 0.75, 0.175);
+  const pistilGeo = stemGeo(new THREE.LineCurve3(new THREE.Vector3(0, 0.05, 0), new THREE.Vector3(0, 0.84, 0)), 0.018, 0.026, 2, 5);
+  const LILY_GREEN = { stem: fade(0x4f8548, 0x8cb865), leaf: fade(0x44783f, 0x86b45c) };
+  const lilyPaint = (body, blush) => {
+    const throat = new THREE.Color(0xf6b04a), glow = new THREE.Color(0xfbe08a), b = new THREE.Color(body), k = new THREE.Color(blush);
+    return (c, u, v) => {
+      if (v < 0.36) c.copy(throat).lerp(glow, v / 0.36); else c.copy(glow).lerp(b, Math.min(1, (v - 0.36) / 0.26));
+      const rib = Math.max(0, 1 - Math.abs(u * 2 - 1) * 1.7);                 // soft blush down the middle
+      c.lerp(k, rib * 0.6 * THREE.MathUtils.smoothstep(v, 0.3, 0.6) * (1 - v * 0.35));
+    };
+  };
+  const LILY = { cream: lilyPaint(0xfff6e6, 0xf6e3b4), pink: lilyPaint(0xfbcdd2, 0xee98ab), blush: lilyPaint(0xffeee9, 0xf7bcc4) };
+  // base on the ground, stem tip, the way the bloom faces, bloom size, colour, leaf count
+  // (all behind the mailbox and right of the koala's hiding spot, below the lower right branch)
+  const LILIES = [
+    { base: [3.75, -0.45], tip: [4.15, 3.0], tz: -0.3, face: [-0.35, 0.3, 1], size: 1.0, look: 'cream', leaves: 6, bud: [0.42, 2.5, 0.1] },
+    { base: [4.55, -0.15], tip: [5.1, 2.2], tz: 0.05, face: [0.05, 0.22, 1], size: 0.92, look: 'pink', leaves: 6 },
+    { base: [4.25, 0.35], tip: [4.42, 1.5], tz: 0.55, face: [-0.1, 0.6, 1], size: 0.78, look: 'blush', leaves: 5 },
+    { base: [5.1, -0.95], tip: [5.8, 3.15], tz: -0.8, face: [0.3, 0.38, 1], size: 0.86, look: 'blush', leaves: 5 },
+  ];
+  const lilyBatch = floraBatch();
+  LILIES.forEach((L, li) => {
+    const [bx, bz] = L.base, base = new THREE.Vector3(bx, 0, bz), tip = new THREE.Vector3(L.tip[0], L.tip[1], L.tz);
+    const face = new THREE.Vector3(...L.face).normalize();
+    // rises almost straight, bows outward, then the neck turns to where the bloom looks
+    const curve = new THREE.CatmullRomCurve3([
+      base.clone().setY(-0.05),
+      new THREE.Vector3(mix(bx, tip.x, 0.1), tip.y * 0.36, mix(bz, tip.z, 0.2)),
+      new THREE.Vector3(mix(bx, tip.x, 0.48), tip.y * 0.74, mix(bz, tip.z, 0.45)),
+      tip.clone().addScaledVector(face, -0.22).add(new THREE.Vector3(0, -0.06, 0)),
+      tip]);
+    lilyBatch.add(stemGeo(curve, 0.085, 0.055, 22, 8), NO_TURN, LILY_GREEN.stem, base);
+    for (let i = 0; i < L.leaves; i++) {
+      const g = bladeGeo(rand(1.05, 1.5) * (0.72 + tip.y * 0.11), rand(0.12, 0.16), rand(0.3, 0.55));
+      lilyBatch.add(g, mat4(base.clone().setY(i * 0.07), spinY(li + i * 2.4 + rand(-0.25, 0.25))), LILY_GREEN.leaf, base, null, 0.5);
+      g.dispose();
+    }
+    const turn = li * 0.35;
+    for (let i = 0; i < 6; i++) {
+      const q = aim(face, turn + i * Math.PI / 3), at = tip.clone().addScaledVector(face, -0.05);
+      const s = L.size * rand(0.95, 1.05);
+      lilyBatch.add(i % 2 ? lilyOuter : lilyInner, mat4(at, q, s), LILY[L.look], base, tip.y, 1);
+      const qs = aim(face, turn + (i + 0.5) * Math.PI / 3);
+      lilyBatch.add(filamentGeo, mat4(at, qs, L.size), flat(0xe6e3a0), base, tip.y);
+      lilyBatch.add(antherGeo, mat4(at, qs, L.size), flat(0x6b3420), base, tip.y);
+    }
+    lilyBatch.add(pistilGeo, mat4(tip, aim(face), L.size), flat(0xb9cf7a), base, tip.y);
+    if (L.bud) {                                             // an unopened bud on a side shoot
+      const [dx, y, dz] = L.bud, from = curve.getPointAt(0.62), end = new THREE.Vector3(from.x + dx, y, from.z + dz);
+      const side = new THREE.QuadraticBezierCurve3(from, new THREE.Vector3(from.x + dx * 0.8, mix(from.y, y, 0.3), from.z + dz), end);
+      lilyBatch.add(stemGeo(side, 0.045, 0.035, 7, 6), NO_TURN, LILY_GREEN.stem, base);
+      const bud = new THREE.SphereGeometry(1, 10, 9); bud.scale(0.1, 0.29, 0.1); bud.translate(0, 0.24, 0);
+      lilyBatch.add(bud, mat4(end, aim(new THREE.Vector3(0.3, 1, 0.25))), fade(0x9dbb6a, 0xfdf0dc), base, y);
+    }
+  });
+  // same wind as the grass but slower and grander: the bend grows with height², the bloom nods a beat later
+  const GIANT_SWAY = `
+    float lh = aSway.x, lp = aSway.y * 0.9 + aSway.z * 0.6;
+    float lw = sin(uTime * 0.75 - lp - lh * 0.22) * 0.65 + sin(uTime * 1.2 - lp * 1.7) * 0.35;
+    float lb = (uWind * 0.42 + lw * (0.07 + uWind * 0.13)) * lh * lh * 0.05;
+    float lf = sin(uTime * 1.6 - lp * 2.0 + position.y * 3.0) * aSway.w * aSway.w * (0.008 + uWind * 0.022);
+    transformed += normal * lf;
+    transformed.x += uDir.x * lb;
+    transformed.z += uDir.y * lb;
+    transformed.y -= lb * lb / (lh + 0.5) * 0.6;`;
+  const lilies = lilyBatch.mesh('lily', GIANT_SWAY);
+
+  /* giant celosia (cockscomb): ruffled crests on bristly flared stalks, left of the jar */
+  // one closed surface per head: stalk -> flare -> curled rim -> folded crown. uv.x = fold height (for the colour), uv.y = base..crown
+  function celosiaHead(seed) {
+    const NA = 80, NS = 50, STALK = 0.44, g = new THREE.PlaneGeometry(1, 1, NA, NS), p = g.attributes.position, uv = g.attributes.uv;
+    const waves = Array.from({ length: 7 }, (_, j) => { const a = j * Math.PI / 7 + seed; return [Math.cos(a) * 12.5, Math.sin(a) * 12.5, seed * 7.3 + j * j * 1.9]; });
+    // the zero lines of a few crossed waves wander like the folds of a real cockscomb
+    const fold = (x, z) => { let s = 0; for (const [kx, kz, f] of waves) s += Math.cos(kx * x + kz * z + f); return Math.exp(-s * s * 0.8); };
+    for (let i = 0; i < p.count; i++) {
+      const row = Math.round(uv.getY(i) * NS), col = Math.round(uv.getX(i) * NA), s = row / NS, a = (col % NA) / NA * Math.PI * 2 + Math.PI;
+      const sx = Math.sin(a), cz = Math.cos(a);
+      let r, y, ridge;
+      if (s < STALK) {
+        const k = s / STALK, bristle = ((col >> 1) + row) % 2;
+        r = (0.065 + 0.06 * k + 0.3 * Math.pow(k, 3.6)) * (1 + (bristle - 0.5) * 0.24 * (1 - k * 0.5)) * (1 + 0.1 * Math.sin(a * 7 + seed) * k * k);
+        y = 0.92 * k; ridge = bristle;
+      } else {
+        const k = (s - STALK) / (1 - STALK), th = k * Math.PI * 0.62;             // 0 at the flare, 1 at the top of the crown
+        const rr = k < 0.24 ? mix(0.425, 0.54, Math.sin(k / 0.24 * Math.PI / 2)) : 0.54 * Math.cos((k - 0.24) / 0.76 * Math.PI / 2);
+        ridge = fold(sx * rr / 0.54, cz * rr / 0.54 + k * 0.4);
+        const edge = Math.max(0, 1 - Math.abs(k - 0.2) / 0.3);                    // the rim waves in and out, up and down
+        const lift = Math.min(1, k / 0.12) * 0.12 * (ridge - 0.4);
+        r = Math.max(0, rr * (1 + edge * 0.1 * Math.sin(a * 9 + seed * 3)) + lift * (rr / 0.54));
+        y = 0.92 + (k < 0.12 ? -0.05 * Math.sin(k / 0.12 * Math.PI) : 0) + 0.34 * Math.sin(Math.min(Math.PI / 2, th)) + lift * 0.9 + edge * 0.045 * Math.sin(a * 7 + seed * 5);
+      }
+      const oval = mix(1, 0.72, Math.min(1, s / STALK));                           // crests are wider than they are deep
+      p.setXYZ(i, sx * r, y, cz * r * oval);
+      uv.setXY(i, ridge, s);
+    }
+    g.computeVertexNormals();
+    const n = g.attributes.normal;                                                  // close the seam (it sits at the back)
+    for (let row = 0; row <= NS; row++) {
+      const l = row * (NA + 1), e = l + NA, x = n.getX(l) + n.getX(e), y = n.getY(l) + n.getY(e), z = n.getZ(l) + n.getZ(e), d = Math.hypot(x, y, z) || 1;
+      n.setXYZ(l, x / d, y / d, z / d); n.setXYZ(e, x / d, y / d, z / d);
+    }
+    return g;
+  }
+  const celosiaPaint = (deep, crest) => {
+    const D = new THREE.Color(deep), C = new THREE.Color(crest), green = new THREE.Color(0x93a56c), pale = new THREE.Color(0xfbe6d2), rose = new THREE.Color(0xd98f97), t = new THREE.Color();
+    return (c, ridge, s) => {
+      if (s >= 0.44) { c.copy(D).lerp(C, Math.pow(ridge, 1.3)); return; }
+      const k = s / 0.44;
+      c.copy(green).lerp(rose, THREE.MathUtils.smoothstep(k, 0.05, 0.5));
+      c.lerp(t.copy(pale), ridge * 0.75 * (1 - k * 0.75)).lerp(D, k * k * k * 0.5);
+    };
+  };
+  const CELOSIA_R = 1.33;                                                           // half width of the whole plant
+  const celosiaBatch = floraBatch();
+  {
+    const heads = [0.4, 1.7, 2.9].map(celosiaHead);
+    const paints = [celosiaPaint(0xc9647f, 0xf7b3c2), celosiaPaint(0xd99a3c, 0xf9dc85), celosiaPaint(0xd97c62, 0xf9c3a0)];   // soft pink, butter yellow, peach
+    const plant = { x: -4.25, z: 1.5 }, root = new THREE.Vector3();
+    //  x, y, z of the stalk's foot, lean sideways, lean forward, size, head shape, colour
+    for (const [x, y, z, lx, lz, size, shape, tone] of [
+      [0.0, 1.0, -0.12, 0.0, 0.12, 1.1, 0, 1],
+      [-0.4, 0.95, -0.35, -0.22, 0.0, 0.98, 1, 2], [0.42, 0.98, -0.35, 0.22, 0.0, 0.96, 2, 0],
+      [-0.55, 0.55, -0.05, -0.38, 0.12, 0.92, 2, 0], [0.55, 0.52, -0.05, 0.4, 0.12, 0.92, 1, 1],
+      [-0.3, 0.5, 0.25, -0.14, 0.25, 0.84, 0, 1], [0.32, 0.55, 0.22, 0.13, 0.25, 0.84, 1, 2],
+      [0.02, 0.28, 0.45, 0.02, 0.3, 0.8, 2, 0],
+      [-0.42, 0.22, 0.42, -0.3, 0.3, 0.5, 1, 2], [0.42, 0.2, 0.45, 0.3, 0.3, 0.52, 0, 1],
+    ]) {
+      const foot = new THREE.Vector3(x, y, z), dir = new THREE.Vector3(lx, 1, lz).normalize();
+      const from = root.clone().set(x * 0.3, 0, z * 0.3);
+      const stem = stemGeo(new THREE.QuadraticBezierCurve3(from, foot.clone().addScaledVector(dir, -y * 0.5), foot.clone().addScaledVector(dir, 0.04)), 0.075, 0.065 * size, 6, 7);
+      celosiaBatch.add(stem, NO_TURN, fade(0x5f8f4c, 0x93a56c), plant); stem.dispose();
+      celosiaBatch.add(heads[shape], mat4(foot, aim(dir), size), paints[tone], plant);
+    }
+    // broad leaves in tiers round the foot: they arch over and hang outward, upper side to the viewer
+    const leaf = sheet(9, 4, (s, w, o) => {
+      const wd = 0.2 * Math.pow(Math.sin(Math.PI * Math.min(1, Math.pow(s, 0.8) * 0.95 + 0.05)), 0.85);
+      o.set(w * wd, 0.72 * s - 1.0 * s * s + Math.abs(w) * wd * 0.3, 0.92 * s);
+    });
+    const rib = new THREE.Color(0xa9cc78), leafTone = fade(0x3f7a3c, 0x7fb556);
+    const leafPaint = (c, u, v) => { leafTone(c, u, v); if (Math.abs(u - 0.5) < 0.1) c.lerp(rib, 0.55); };
+    const roll = new THREE.Quaternion();
+    for (let i = 0; i < 24; i++) {
+      const k = i / 23, a = i * 2.4 + rand(-0.15, 0.15);
+      roll.setFromAxisAngle(Z, Math.sin(a) * 0.65);
+      celosiaBatch.add(leaf, mat4(root.clone().setY(mix(0.2, 0.72, k)), spinY(a).multiply(roll), mix(1.12, 0.78, k) * rand(0.93, 1.07)), leafPaint, plant, null, 0.4);
+    }
+    leaf.dispose();
+    heads.forEach(g => g.dispose());
+  }
+  const celosia = celosiaBatch.mesh('lily', GIANT_SWAY);                            // same slow sway as the lilies (and the same shader program)
+
+  /* small flowers scattered in the grass */
+  const petalGeo = (len, width, cup, notch) => sheet(4, 2, (s, w, o) => {
+    const wd = width * Math.pow(Math.sin(Math.PI * (0.12 + 0.8 * s)), 0.7);
+    o.set(w * wd, cup * s * s + w * w * wd * 0.25, 0.02 + len * s - (1 - Math.abs(w)) * notch * Math.pow(s, 4));
+  });
+  const FLOWER = {
+    daisy: { petal: petalGeo(0.145, 0.034, 0.012, 0), n: 11, eye: 0.05 },
+    blossom: { petal: petalGeo(0.13, 0.07, 0.045, 0.018), n: 5, eye: 0.034 },
+  };
+  const eyeGeo = new THREE.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+  // tulip bud: overlapping petals that wrap an egg shape
+  const tulipPetal = sheet(6, 3, (s, w, o) => {
+    const r = 0.088 * Math.pow(Math.sin(Math.PI * (0.13 + 0.64 * s)), 0.8), a = w * 1.0 * Math.pow(1 - s * s * 0.85, 0.6);
+    o.set(Math.sin(a) * r, 0.25 * s, Math.cos(a) * r);
+  });
+  const smallLeaf = bladeGeo(0.3, 0.032, 0.35);
+  const PALETTE = {
+    daisy: [[0xfffdf6, 0xffffff], [0xfffdf6, 0xffffff], [0xf9c6d0, 0xfde3e6], [0xcdbcec, 0xe6dcf7]],
+    blossom: [[0xf08fa8, 0xf9bccb], [0xa98fdc, 0xcdbdf0], [0x7fb8e6, 0xb5daf5], [0xf6a97c, 0xfcd0ae], [0xf7cf56, 0xfce68f]],
+    tulip: [[0xec7f97, 0xf8b4c0], [0xf9c74a, 0xffe58e], [0xf39a72, 0xfcc7a2], [0xb79be2, 0xd9c9f3]],
+  };
+  // keep-out circles [x, z, radius]: trunk, jar, the mailbox post (wide and narrow layouts), the celosia, the lilies
+  const KEEP_OUT = [[trunkBase.x, trunkBase.z, 1.25], [JAR_POS.x, JAR_POS.z, 0.85], [2.57, 1.44, 0.42], [2.02, 1.73, 0.42], [-4.25, 1.5, 0.95], ...LILIES.map(L => [...L.base, 0.3])];
+  const flowerSpots = [];
+  const canPlant = (x, z) => Math.hypot(x, z) < 5.9
+    && z > -1.7                                                                       // the koala strolls behind the tree
+    && !(Math.abs(x - JAR_POS.x) < 0.7 && z > JAR_POS.z && z < JAR_POS.z + 1.9)        // clear view of the jar
+    && KEEP_OUT.every(([kx, kz, r]) => Math.hypot(x - kx, z - kz) > r)
+    && flowerSpots.every(f => Math.hypot(x - f.x, z - f.z) > 0.27);
+  const flowerBatch = floraBatch();
+  function plantFlower(kind, colours, x, z) {
+    const base = new THREE.Vector3(x, 0, z), size = rand(0.85, 1.25), h = rand(0.26, 0.58);
+    const tip = new THREE.Vector3(x + rand(-0.1, 0.1), h, z + rand(-0.02, 0.08));
+    const stem = stemGeo(new THREE.QuadraticBezierCurve3(base, new THREE.Vector3(x, h * 0.6, z), tip), 0.014, 0.011, 4, 4);
+    flowerBatch.add(stem, NO_TURN, LILY_GREEN.stem, base); stem.dispose();
+    const a0 = rand(0, 6.28), paint = fade(...colours);
+    for (let i = 0; i < 2; i++) flowerBatch.add(smallLeaf, mat4(base, spinY(a0 + i * 2.6), rand(0.7, 1.05)), LILY_GREEN.leaf, base);
+    if (kind === 'tulip') {
+      const dir = new THREE.Vector3(rand(-0.25, 0.25), 1, rand(-0.05, 0.3));
+      for (let i = 0; i < 5; i++) flowerBatch.add(tulipPetal, mat4(tip, aim(dir, a0 + i * Math.PI * 0.4), size * (i % 2 ? 1 : 0.94)), paint, base, h);
+      return;
+    }
+    const F = FLOWER[kind], dir = new THREE.Vector3(rand(-0.5, 0.5), rand(0.55, 1), rand(0.7, 1.1));   // look up and toward the viewer
+    for (let i = 0; i < F.n; i++) flowerBatch.add(F.petal, mat4(tip, aim(dir, a0 + i * Math.PI * 2 / F.n), size * rand(0.94, 1.06)), paint, base, h);
+    flowerBatch.add(eyeGeo, mat4(tip, aim(dir), size * F.eye), flat(kind === 'daisy' ? 0xf5bd3a : 0xfbe7a0), base, h);
+  }
+  // little drifts of one kind and colour, like flowers that seeded themselves
+  for (let tries = 0; tries < 1500 && flowerSpots.length < 84; tries++) {
+    const a = rand(0, Math.PI * 2), r = 5.8 * Math.sqrt(Math.random()), cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+    const kind = pick(['daisy', 'daisy', 'blossom', 'blossom', 'tulip']), colours = pick(PALETTE[kind]);
+    for (let k = 1 + (Math.random() * 4 | 0); k > 0; k--) {
+      const x = cx + rand(-0.5, 0.5), z = cz + rand(-0.4, 0.4);
+      if (!canPlant(x, z)) continue;
+      flowerSpots.push({ x, z });
+      plantFlower(kind, colours, x, z);
+    }
+  }
+  // exactly the grass wave, so flowers and blades around them move together
+  flowerBatch.mesh('flower', `
+    float fh = aSway.x, gp = aSway.y * 0.9 + aSway.z * 0.6;
+    float gw = sin(uTime * 1.3 - gp) * 0.6 + sin(uTime * 2.1 - gp * 1.7) * 0.4;
+    float gb = (uWind * 0.5 + gw * (0.07 + uWind * 0.14)) * fh * fh * 0.42;
+    transformed.x += uDir.x * gb;
+    transformed.z += uDir.y * gb;
+    transformed.y -= abs(gb) * fh * 0.3;`);
 
   /* ---------- glass jar of kraft envelopes (click it: see "envelope jar" below) ---------- */
   // kraft paper with speckles, a flap and twine with a bow
@@ -589,83 +890,111 @@
   blob(M.fur, 1.0, 1.15, 0.9, 0, -0.2, 0, body);
   blob(M.cream, 0.64, 0.86, 0.46, 0, -0.18, 0.5, body);
 
-  // legs
-  blob(M.fur, 0.46, 0.55, 0.46, -0.72, -1.1, 0.5, body).rotation.z = 0.25;
-  blob(M.paw, 0.3, 0.21, 0.36, -0.62, -1.62, 0.98, body);
-  blob(M.fur, 0.48, 0.62, 0.46, 0.82, -0.95, 0.5, body).rotation.z = -0.3;
-  blob(M.paw, 0.3, 0.21, 0.36, 0.78, -1.58, 1.0, body);
-  // arms (pivot at the shoulder so the left one can wave)
+  // legs: each hangs from a hip pivot, so the same mesh can sit (rotation 0, feet forward)
+  // or stand and walk (swung down under the body). The foot counter-rotates to stay flat.
+  const PAW_H = 0.21;
+  function makeLeg(hip, thigh, thighSize, thighRotZ, paw) {
+    const leg = new THREE.Group(); leg.position.copy(hip); body.add(leg);
+    blob(M.fur, ...thighSize, thigh.x - hip.x, thigh.y - hip.y, thigh.z - hip.z, leg).rotation.z = thighRotZ;
+    const rel = new THREE.Vector3().subVectors(paw, hip);
+    const foot = new THREE.Group(); foot.position.copy(rel); leg.add(foot);
+    blob(M.paw, 0.3, PAW_H, 0.36, 0, 0, 0, foot);
+    // standing angle: rotate about x until the paw is straight under the hip
+    return { leg, foot, stand: Math.atan2(rel.z, -rel.y), drop: -hip.y + Math.hypot(rel.y, rel.z) + PAW_H };
+  }
+  const legL = makeLeg(new THREE.Vector3(-0.68, -0.8, 0.3), new THREE.Vector3(-0.72, -1.1, 0.5), [0.46, 0.55, 0.46], 0.25, new THREE.Vector3(-0.62, -1.62, 0.98));
+  const legR = makeLeg(new THREE.Vector3(0.78, -0.72, 0.3), new THREE.Vector3(0.82, -0.95, 0.5), [0.48, 0.62, 0.46], -0.3, new THREE.Vector3(0.78, -1.58, 1.0));
+  // arms (pivot at the shoulder so the left one can wave and both can swing while walking)
   const armL = new THREE.Group(); armL.position.set(-0.95, 0.5, 0.4); body.add(armL);
-  const upperL = blob(M.fur, 0.28, 0.58, 0.28, -0.07, -0.15, -0.02, armL); upperL.rotation.z = 0.5;
   blob(M.paw, 0.24, 0.26, 0.24, -0.27, 0.42, 0.15, armL);
-  const armR = new THREE.Group(); body.add(armR);
-  const upperR = blob(M.fur, 0.28, 0.62, 0.28, 1.08, 0.12, 0.25, armR); upperR.rotation.z = -0.35;
-  blob(M.paw, 0.25, 0.27, 0.24, 1.3, -0.4, 0.15, armR);
+  const armR = new THREE.Group(); armR.position.set(0.95, 0.5, 0.4); body.add(armR);
+  blob(M.paw, 0.25, 0.27, 0.24, 0.35, -0.9, -0.25, armR);
 
-  /* ---------- shirt (uses img/shirt.png, embedded in assets.js) ---------- */
-  const SH = { x: 1.07, y: 1.2, z: 1.04, cy: -0.2, t0: 0.62, tl: 1.75 };
-  const shirtColor = 0xf5dcd6;
-  const shirtPlain = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 1, side: THREE.DoubleSide, bumpMap: fuzz, bumpScale: 0.1 });
-  const shirtMat = shirtPlain.clone();
-  if (window.SHIRT_DATA) {
-    new THREE.TextureLoader().load(window.SHIRT_DATA, tex => {
-      tex.anisotropy = 4;
-      shirtMat.map = tex; shirtMat.color.set(0xffffff); shirtMat.needsUpdate = true;
-    });
-  }
-  const shirtGeo = new THREE.SphereGeometry(1, 64, 48, 0, Math.PI * 2, SH.t0, SH.tl);
-  {
-    // planar-project the tee's torso area onto the front, plain cloth on the back
-    const p = shirtGeo.attributes.position, uv = shirtGeo.attributes.uv;
-    const top = Math.cos(SH.t0), span = top - Math.cos(SH.t0 + SH.tl);
-    for (let i = 0; i < p.count; i++) {
-      const px = p.getX(i), py = p.getY(i), pz = p.getZ(i);
-      if (pz < 0) { uv.setXY(i, 200 / 630, 1 - 500 / 630); continue; }
-      // 230 image-px per world unit on both axes keeps the print undistorted
-      const u = 69 / 630 + (px + 1) / 2 * (492 / 630);
-      const vImg = (118 + (top - py) / span * 423) / 630;
-      uv.setXY(i, u, 1 - vImg);
+  /* ---------- knitted sweater (cream with dark olive stripes, print from img/sweater-print.png embedded in assets.js) ---------- */
+  const KNIT = { cream: '#fff1e9', dark: '#4c4b3b', pitch: 0.25, stripe: 0.075 };
+  // Surface of revolution + knit texture. `profile` is [radius, y] from bottom to top;
+  // `ribs` are [from, to] ranges and `stripes` are centres, all measured along the cloth.
+  function knit(profile, { ribs, stripes, round, scaleZ = 1, parent }) {
+    const pts = new THREE.SplineCurve(profile.map(p => new THREE.Vector2(p[0], p[1]))).getSpacedPoints(72);
+    const geo = new THREE.LatheGeometry(pts, 72);
+    let len = 0;
+    for (let i = 1; i < pts.length; i++) len += pts[i].distanceTo(pts[i - 1]);
+
+    const W = 2048, H = Math.min(1024, Math.round(W * len / round)), px = H / len;
+    const cols = Math.round(round / 0.052), cw = W / cols, rows = Math.round(len / 0.04), rh = H / rows;
+    const sheet = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+    const colour = sheet(), relief = sheet(), g = colour.getContext('2d'), b = relief.getContext('2d');
+    const Yc = d => H - d * px;                              // cloth distance -> canvas y
+    g.fillStyle = KNIT.cream; g.fillRect(0, 0, W, H);
+    b.fillStyle = '#555'; b.fillRect(0, 0, W, H);
+    g.fillStyle = KNIT.dark;
+    for (const s of stripes) g.fillRect(0, Yc(s + KNIT.stripe / 2), W, KNIT.stripe * px);
+    // stitches: little V shapes, raised in the relief map and softly outlined in the colour map
+    b.lineCap = g.lineCap = 'round';
+    b.strokeStyle = '#c8c8c8'; b.lineWidth = cw * 0.34;
+    g.strokeStyle = 'rgba(70,55,35,.13)'; g.lineWidth = Math.max(1, cw * 0.12);
+    b.beginPath(); g.beginPath();
+    for (let r = 0; r <= rows; r++) for (let c = 0; c < cols; c++) {
+      const x = c * cw, y = r * rh;
+      for (const q of [b, g]) { q.moveTo(x + cw * 0.14, y - rh * 0.4); q.lineTo(x + cw * 0.5, y + rh * 0.4); q.lineTo(x + cw * 0.86, y - rh * 0.4); }
     }
-  }
-  const shirt = new THREE.Mesh(shirtGeo, shirtMat);
-  shirt.scale.set(SH.x, SH.y, SH.z); shirt.position.y = SH.cy;
-  shirt.castShadow = true; shirt.receiveShadow = true;
-  body.add(shirt);
-  // short sleeves hugging the upper arms
-  for (const arm of [upperL, upperR]) {
-    const sl = blob(shirtPlain, 1.2, 0.5, 1.2, 0, 0.5, 0, arm);
-    sl.receiveShadow = true;
+    b.stroke(); g.stroke();
+    // ribbing: vertical cords, always cream
+    for (const [from, to] of ribs) {
+      const y = Yc(to), h = (to - from) * px, n = Math.round(cols / 1.4), w = W / n;
+      g.fillStyle = KNIT.cream; g.fillRect(0, y, W, h);
+      for (let i = 0; i < n; i++) {
+        const gr = b.createLinearGradient(i * w, 0, (i + 1) * w, 0);
+        gr.addColorStop(0, '#222'); gr.addColorStop(0.5, '#eee'); gr.addColorStop(1, '#222');
+        b.fillStyle = gr; b.fillRect(i * w, y, w + 1, h);
+        g.fillStyle = 'rgba(70,55,35,.2)'; g.fillRect(i * w, y, w * 0.28, h);
+      }
+    }
+    const tex = c => { const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t; };
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex(colour), bumpMap: tex(relief), bumpScale: 0.012, roughness: 1, side: THREE.DoubleSide }));
+    m.scale.z = scaleZ; m.castShadow = true; m.receiveShadow = true;
+    parent.add(m);
+    return m;
   }
 
-  /* ---------- stethoscope (modelled after img/stetoscope.png) ---------- */
-  const shirtZ = (x, y) => SH.z * Math.sqrt(Math.max(0.001, 1 - (x / SH.x) ** 2 - ((y - SH.cy) / SH.y) ** 2)) + 0.05;
-  const P = (x, y) => new THREE.Vector3(x, y, shirtZ(x, y));
-  const tubeMat = new THREE.MeshStandardMaterial({ color: 0x1f2523, roughness: 0.35, metalness: 0.1 });
-  const metalMat = new THREE.MeshStandardMaterial({ color: 0xc9ced3, roughness: 0.25, metalness: 0.85 });
-  const steth = new THREE.Group(); body.add(steth);
-  function tube(pts, r, mat) {
-    const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, r, 12, false), mat);
-    m.castShadow = true; steth.add(m);
+  // torso, hem to collar
+  const TORSO = [[0.8, -1.12], [0.9, -1.08], [0.92, -0.94], [1.0, -0.86], [1.08, -0.6], [1.1, -0.25], [1.06, 0.08], [0.95, 0.38], [0.8, 0.56], [0.74, 0.62], [0.73, 0.74], [0.66, 0.78]];
+  knit(TORSO, {
+    parent: body, round: 6.6, scaleZ: 0.97,
+    ribs: [[0, 0.27], [1.93, 2.4]],
+    stripes: [0.42, 0.67, 0.92, 1.17, 1.42, 1.67],
+  });
+  // sleeves: closed at the shoulder (tucked into the torso), ribbed cuff at the paw
+  function sleeve(arm, shoulder, wrist) {
+    const dir = new THREE.Vector3().subVectors(shoulder, wrist), L = dir.length();
+    const s = knit([[0.2, 0], [0.265, 0.02], [0.275, 0.13], [0.31, 0.19], [0.34, L * 0.6], [0.34, L], [0.24, L + 0.22], [0.01, L + 0.3]], {
+      parent: arm, round: 2.05,
+      ribs: [[0, 0.22]],
+      stripes: [0.33, 0.33 + KNIT.pitch * 0.8, 0.33 + KNIT.pitch * 1.6, 0.33 + KNIT.pitch * 2.4],
+    });
+    s.position.copy(wrist);
+    s.quaternion.setFromUnitVectors(UP, dir.normalize());
   }
-  const Y = P(0, -0.4);
-  for (const sx of [-1, 1]) {
-    // metal binaural over the shoulders, rubber tubing down the chest
-    tube([new THREE.Vector3(sx * 0.05, 0.74, -0.62), new THREE.Vector3(sx * 0.58, 0.72, -0.28), P(sx * 0.7, 0.6), P(sx * 0.56, 0.36)], 0.036, metalMat);
-    tube([P(sx * 0.56, 0.36), P(sx * 0.4, 0.1), P(sx * 0.18, -0.22), Y], 0.048, tubeMat);
-  }
-  steth.add(blob(tubeMat, 0.075, 0.075, 0.075, Y.x, Y.y, Y.z));
-  const csPos = P(0.2, -0.9);
-  tube([Y, P(0.04, -0.55), P(0.16, -0.75), csPos], 0.05, tubeMat);
-  {
-    const n = new THREE.Vector3(0.2 / SH.x ** 2, (-0.9 - SH.cy) / SH.y ** 2, csPos.z / SH.z ** 2).normalize();
-    const cs = new THREE.Group();
-    cs.position.copy(csPos).addScaledVector(n, 0.03);
-    cs.quaternion.setFromUnitVectors(Z, n);
-    const bell = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.17, 0.08, 32), metalMat);
-    bell.rotation.x = Math.PI / 2; bell.castShadow = true;
-    const face = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.03, 32), new THREE.MeshStandardMaterial({ color: 0x8b9096, roughness: 0.4, metalness: 0.6 }));
-    face.rotation.x = Math.PI / 2; face.position.z = 0.045;
-    cs.add(bell, face); steth.add(cs);
+  sleeve(armL, new THREE.Vector3(0.08, -0.16, -0.1), new THREE.Vector3(-0.22, 0.3, 0.1));
+  sleeve(armR, new THREE.Vector3(-0.17, -0.27, -0.12), new THREE.Vector3(0.29, -0.76, -0.23));
+
+  // the print: its own patch of cloth just above the knit, so the stripes always pass behind it
+  if (window.SWEATER_PRINT) {
+    const PR = { h: 1.26, w: 1.26 * 176 / 305, y: -0.2, lift: 0.014 };
+    const prof = new THREE.SplineCurve(TORSO.map(p => new THREE.Vector2(p[0], p[1]))).getSpacedPoints(400);
+    const radiusAt = y => { let k = 1; while (k < prof.length - 1 && prof[k].y < y) k++; const a = prof[k - 1], c = prof[k]; return a.x + (c.x - a.x) * (y - a.y) / (c.y - a.y); };
+    const geo = new THREE.PlaneGeometry(PR.w, PR.h, 24, 48), p = geo.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i) + PR.y, r = radiusAt(y) + PR.lift;
+      p.setXYZ(i, x, y, Math.sqrt(r * r - x * x) * 0.97);
+    }
+    geo.computeVertexNormals();
+    new THREE.TextureLoader().load(window.SWEATER_PRINT, tex => {
+      tex.anisotropy = 8;
+      const print = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex, roughness: 1, transparent: true, depthWrite: false }));
+      print.receiveShadow = true;
+      body.add(print);
+    });
   }
 
   // head
@@ -694,46 +1023,18 @@
   // nose
   const nose = onHead(blob(M.nose, 0.21, 0.27, 0.15, 0, 0, 0), 0, 0.03, 0.06);
   nose.userData.nose = true;
-  // a rounded line stroke (r128 has no CapsuleGeometry): from (x1,y1) to (x2,y2) in the group's plane
-  function stroke(g, x1, y1, x2, y2, r) {
-    const len = Math.hypot(x2 - x1, y2 - y1);
-    const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 10), M.line);
-    c.position.set((x1 + x2) / 2, (y1 + y2) / 2, 0);
-    c.rotation.z = Math.atan2(y2 - y1, x2 - x1) - Math.PI / 2;
-    g.add(c);
-    for (const [x, y] of [[x1, y1], [x2, y2]]) blob(M.line, r, r, r, x, y, 0, g, sphereLo);
-  }
-  // wind-squeezed eyes (> <), worried brows, frown and a wind-blown tear
+  // happy closed eyes (arcs  ∩ ∩)
   for (const sx of [-1, 1]) {
-    // eyes screwed shut: chevrons pointing toward the nose
-    const e = new THREE.Group();
-    const tip = -sx * 0.09, back = sx * 0.1;
-    stroke(e, back, 0.075, tip, 0, 0.026);
-    stroke(e, tip, 0, back, -0.06, 0.026);
+    const e = arc(0.14, 0.026, 0);
     onHead(e, sx * 0.55, 0.2, 0.03);
-    // worried brows: slight arch, inner end raised
-    const browGeo = new THREE.TorusGeometry(0.2, 0.022, 10, 20, 0.95);
-    browGeo.rotateZ(Math.PI / 2 - 0.475);   // centre the short arc on top
-    browGeo.translate(0, -0.2, 0);
-    const b = new THREE.Mesh(browGeo, M.line);
-    onHead(b, sx * 0.56, 0.44, 0.03);
-    b.rotateZ(-sx * 0.3);
+    e.rotateZ(sx * -0.12);
     // blush
     onHead(blob(M.blush, 0.24, 0.15, 0.03, 0, 0, 0), sx * 0.84, -0.14, 0.0);
   }
-  // tear squeezed out at the outer corner of the right eye
-  {
-    const tearMat = new THREE.MeshStandardMaterial({ color: 0xdff1fb, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.8 });
-    const tear = new THREE.Group();
-    blob(tearMat, 0.04, 0.045, 0.03, 0, 0, 0, tear);
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.037, 0.06, 16), tearMat);
-    tip.scale.z = 0.75; tip.position.y = 0.045;
-    tear.add(tip);
-    onHead(tear, 0.71, 0.08, 0.04);
-  }
-  // frown (∩) on the muzzle, under the nose
-  const frown = arc(0.14, 0.024, 0);
-  onHead(frown, 0, -0.5, 0.12);           // lifted onto the muzzle's surface
+  // smile (∪)
+  const smile = arc(0.22, 0.024, 0);
+  smile.geometry.rotateZ(Math.PI);
+  onHead(smile, 0, -0.24, 0.045);
 
   // ears
   const ears = [];
@@ -908,6 +1209,16 @@
     const narrow = camera.aspect < 0.9;
     mbBase = narrow ? 0.85 : 1.05;
     mailbox.position.set(narrow ? 2.3 : 2.9, -2.5, narrow ? 1.3 : 0.9);
+    // the lilies fill the space between the mailbox and the screen edge (3.65..6.6 = the cluster's own extent, wind included)
+    const from = narrow ? 2.75 : 3.65, edge = camTarget.x + camera.userData.halfW;
+    const k = THREE.MathUtils.clamp((edge - from) / (6.6 - 3.65), 0.58, 1);
+    lilies.scale.setScalar(k);
+    lilies.position.x = from - 3.65 * k;
+    // the celosia fills the space between the screen edge and the jar's sign; without room there it rises behind the jar
+    const z = 1.5, right = -3.0, left = camTarget.x - camera.userData.halfW * (camera.userData.dist - z) / camera.userData.dist;
+    const ck = Math.min(1, (right - left) / (2 * CELOSIA_R));
+    if (ck > 0.7) { celosia.scale.setScalar(ck); celosia.position.set(right - CELOSIA_R * ck, -2.5, z); }
+    else { celosia.scale.setScalar(narrow ? 0.95 : 1.05); celosia.position.set(narrow ? -2.7 : -3.0, -2.5, -1.05); }
   }
 
   /* ---------- falling leaves & hearts ---------- */
@@ -939,7 +1250,7 @@
     falling.push(f);
     return f;
   }
-  const ambientCount = reduceMotion ? 0 : 28;
+  const ambientCount = reduceMotion ? 0 : 11;
   for (let i = 0; i < ambientCount; i++) makeFallingLeaf();
 
   // during a gust a few leaves tear loose from the crown and ride the wind off-screen
@@ -954,65 +1265,28 @@
     gustLeaves++;
   }
 
-  /* ---------- wind streaks: hand-drawn gale lines, always present, thickest during gusts ---------- */
+  /* ---------- breeze streaks: soft hand-drawn wind lines, mostly during gusts ---------- */
   const streakTex = (() => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 48;
     const g = c.getContext('2d');
     const grad = g.createLinearGradient(0, 0, 256, 0);
-    grad.addColorStop(0, 'rgba(105,125,108,0)'); grad.addColorStop(0.35, 'rgba(105,125,108,1)');
-    grad.addColorStop(0.75, 'rgba(105,125,108,0.85)'); grad.addColorStop(1, 'rgba(105,125,108,0)');
-    g.strokeStyle = grad; g.lineCap = 'round'; g.lineWidth = 5;
+    grad.addColorStop(0, 'rgba(120,150,118,0)'); grad.addColorStop(0.35, 'rgba(120,150,118,1)');
+    grad.addColorStop(0.75, 'rgba(120,150,118,0.8)'); grad.addColorStop(1, 'rgba(120,150,118,0)');
+    g.strokeStyle = grad; g.lineCap = 'round'; g.lineWidth = 3;
     g.beginPath(); g.moveTo(6, 30); g.bezierCurveTo(70, 8, 150, 44, 250, 18); g.stroke();
-    g.lineWidth = 3; g.globalAlpha = 0.7;
+    g.lineWidth = 1.6; g.globalAlpha = 0.6;
     g.beginPath(); g.moveTo(60, 40); g.bezierCurveTo(110, 26, 160, 44, 210, 32); g.stroke();
     return new THREE.CanvasTexture(c);
   })();
   const streaks = [];
   function spawnStreak() {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: streakTex, transparent: true, depthWrite: false, opacity: 0 }));
-    const len = rand(2, 3.4);
+    const len = rand(1.6, 2.6);
     s.scale.set(len, len * 0.19, 1);
     const hw = camera.userData.halfW || 6;
     s.position.set(rand(-hw, hw - 2), rand(-1.6, 4.2), rand(-1.5, 2));
     scene.add(s);
-    streaks.push({ s, life: 0, max: rand(1.4, 2.2), peak: rand(0.45, 0.75) });
-  }
-
-  /* ---------- dust & grit: fine specks whipped across the scene by the storm ---------- */
-  const DUST_N = reduceMotion ? 0 : 220;
-  const dustPos = new Float32Array(DUST_N * 3), dustSpd = new Float32Array(DUST_N), dustPh = new Float32Array(DUST_N);
-  const dustBox = () => (camera.userData.halfW || 6) + 1.5;
-  for (let i = 0; i < DUST_N; i++) {
-    const hw = dustBox();
-    dustPos.set([rand(-hw, hw), rand(-2.4, 5.5), rand(-1.8, 3)], i * 3);
-    dustSpd[i] = rand(0.6, 1.4); dustPh[i] = rand(0, 6.28);
-  }
-  const dustGeo = new THREE.BufferGeometry();
-  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
-  const dustTex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 32;
-    const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
-    return new THREE.CanvasTexture(c);
-  })();
-  const dustMat = new THREE.PointsMaterial({ color: 0x9c8b6e, size: 0.15, map: dustTex, transparent: true, opacity: 0.5, depthWrite: false });
-  const dust = new THREE.Points(dustGeo, dustMat);
-  dust.frustumCulled = false;
-  if (DUST_N) scene.add(dust);
-  function updateDust(dt, t) {
-    const hw = dustBox(), sp = 3 + wind.strength * 6;
-    for (let i = 0; i < DUST_N; i++) {
-      const j = i * 3;
-      dustPos[j] += wind.dir.x * sp * dustSpd[i] * dt;
-      dustPos[j + 1] += Math.sin(t * 3 + dustPh[i]) * 0.5 * dt;
-      dustPos[j + 2] += wind.dir.y * sp * 0.3 * dustSpd[i] * dt;
-      if (dustPos[j] > hw || dustPos[j + 2] > 3.2) {
-        dustPos[j] = -hw; dustPos[j + 1] = rand(-2.4, 5.5); dustPos[j + 2] = rand(-1.8, 3);
-      }
-    }
-    dustGeo.attributes.position.needsUpdate = true;
-    dustMat.opacity = 0.45 + wind.gust * 0.4;
+    streaks.push({ s, life: 0, max: rand(2.4, 3.4), peak: rand(0.16, 0.3) });
   }
 
   const hearts = [];
@@ -1183,6 +1457,7 @@
   }
 
   function react() {
+    KB.poke();
     startWave(2.8);
     blip(0);
     const m = N.message || {};
@@ -1394,6 +1669,7 @@
     document.getElementById('brTag').textContent = cfg.tag || BRANCH_LABEL[id] || 'Branch';
     document.getElementById('brTitle').textContent = fmt(cfg.title);
     document.getElementById('brText').textContent = fmt(cfg.text);
+    brCard.dataset.branch = id;   // lets style.css size one branch's card on its own
     const img = document.getElementById('brImg');
     if (cfg.image) { img.src = cfg.image; img.alt = cfg.imageAlt || ''; img.hidden = false; } else { img.hidden = true; img.removeAttribute('src'); }
 
@@ -1973,9 +2249,261 @@
   }, { threshold: 0.2 });
   document.querySelectorAll('.card').forEach(c => io.observe(c));
 
+  /* ---------- koala behaviours: a small state machine ----------
+     DEFAULT (sitting on the low branch, waving) always plays first. After it, the three
+     behaviours play in a Fisher–Yates shuffled order, with a short DEFAULT rest at home
+     between them; each finished round draws a new order. A behaviour is a list of steps
+     (hop, walk, hold) that each start from wherever the koala is, so it never teleports.
+     All spots come from the real branch / ground coordinates above.
+     Testing: ?koala=hide | hop | walk makes that behaviour come first (add &kspeed=3 to run faster). */
+  const KB = (() => {
+    const V = (x, y, z) => new THREE.Vector3(x, y, z);
+    const GROUND_Y = ground.position.y;
+    const STAND_Y = GROUND_Y + Math.max(legL.drop, legR.drop);     // koala origin height when standing on the grass
+    const HOME = V(0, 0.05, 0);                                     // the original sitting spot
+    // top of a tapered branch (cylinderBetween(a, b, r0, r1)) at fraction u from its base
+    const branchTop = (a, b, r0, r1, u) => new THREE.Vector3().lerpVectors(a, b, u).add(V(0, r0 + (r1 - r0) * u, 0));
+    const U_HOME = (branchStart.x - HOME.x) / (branchStart.x - branchEnd.x);
+    const SIT = HOME.clone().sub(branchTop(branchStart, branchEnd, 0.3, 0.14, U_HOME));   // koala origin relative to the bark it sits on
+    // a spot on the sitting branch, x along it (the scene has no other perch that is clear of the
+    // leafy twigs, the jar, the mailbox and the trunk, so all hopping stays on this branch)
+    const onBranch = x => branchTop(branchStart, branchEnd, 0.3, 0.14, (branchStart.x - x) / (branchStart.x - branchEnd.x)).add(SIT);
+    // the furthest it can shuffle along it and stay clear on every screen size, even when a gust swings
+    // the tall left twig toward it (measured; at -0.15 that twig already brushes the koala)
+    const SIDE_SEAT = onBranch(-0.1);
+    const WALK_Z = -3.1;                         // lane behind the tree: open grass, clear of the trunk even sideways on
+    const BACK_LANE = V(-1.0, STAND_Y, WALK_Z);  // landing spot behind both branches
+    const HIDE_SPOT = V(1.4, STAND_Y, -4.2);     // straight behind the trunk as seen from the camera
+
+    const pose = {
+      pos: HOME.clone(), yaw: 0, yawGoal: 0, roll: 0.04, rollGoal: 0.04,
+      stand: 0, standGoal: 0, walk: 0, walkGoal: 0, phase: 0,
+      squash: 0, squeeze: 0, squeezeGoal: 0, lean: 0, leanGoal: 0,
+    };
+    const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
+    const tmpD = new THREE.Vector3();
+
+    /* steps: each factory returns a fresh step object when the step begins */
+    const set = props => () => ({ update() { Object.assign(pose, props); return true; } });
+    const hold = (sec, fn) => () => { let t = 0; return { pausable: true, update(dt) { t += dt; if (fn) fn(t, dt); return t >= sec; } }; };
+    const face = yaw => () => ({ pausable: true, update() { pose.yawGoal = yaw; return Math.abs(angDiff(pose.yaw, yaw)) < 0.08; } });
+    // parabolic hop: anticipation squash, stretched take-off, arc, squashed landing that springs back
+    function hop(to, o = {}) {
+      return () => {
+        const from = pose.pos.clone(), dist = from.distanceTo(to);
+        const h = o.h != null ? o.h : 0.55 + dist * 0.14;
+        const prep = 0.34, air = o.air || 0.4 + Math.sqrt(dist) * 0.17 + h * 0.08, land = 0.5;
+        // turn toward the jump (o.turn < 1: only partly; 0 keeps facing the same way)
+        const dir = Math.hypot(to.x - from.x, to.z - from.z) > 0.3 ? Math.atan2(to.x - from.x, to.z - from.z) : pose.yaw;
+        const heading = pose.yaw + angDiff(pose.yaw, dir) * (o.turn != null ? o.turn : 1);
+        const sq = o.squash != null ? o.squash : 1;          // squash & stretch strength (smaller on the branch: there is little room)
+        const yawEnd = o.yawEnd != null ? o.yawEnd : heading;
+        let t = 0;
+        return {
+          update(dt) {
+            t += dt;
+            if (t < prep) {                                   // crouch and turn toward the jump
+              const k = t / prep;
+              pose.squash = -0.2 * sq * Math.sin(k * Math.PI * 0.5);
+              pose.yawGoal = heading;
+              return false;
+            }
+            if (t < prep + air) {                             // in the air
+              const s = (t - prep) / air;
+              pose.pos.lerpVectors(from, to, s);
+              pose.pos.y += 4 * h * s * (1 - s);
+              pose.squash = 0.15 * sq * Math.cos(Math.PI * s);  // stretched on the way up, tucking for the landing
+              if (s > 0.45) { pose.standGoal = o.stand != null ? o.stand : pose.standGoal; pose.yawGoal = yawEnd; }
+              return false;
+            }
+            const k = Math.min(1, (t - prep - air) / land);   // landing bounce (damped spring)
+            pose.pos.copy(to);
+            pose.squash = -0.24 * sq * Math.exp(-5 * k) * Math.cos(k * 11);
+            if (k >= 1) { pose.squash = 0; return true; }
+            return false;
+          },
+        };
+      };
+    }
+    // walk on the grass: turn on the spot (stepping) until facing the target, then walk, easing in and out
+    function walkTo(to, speed = 1.5) {
+      return () => ({
+        pausable: true,
+        update(dt) {
+          pose.standGoal = 1;
+          tmpD.subVectors(to, pose.pos); tmpD.y = 0;
+          const dist = tmpD.length();
+          if (dist < 0.03) { pose.pos.x = to.x; pose.pos.z = to.z; pose.walkGoal = 0; return true; }
+          pose.walkGoal = 1;
+          const want = Math.atan2(tmpD.x, tmpD.z), turn = angDiff(pose.yaw, want);
+          // a U-turn goes round by facing the viewer (a happy glance) instead of showing its back
+          pose.yawGoal = Math.abs(turn) > 2.3 && Math.abs(pose.yaw) < 2 ? 0 : want;
+          if (Math.abs(turn) < 0.6) {
+            const v = speed * pose.walk * Math.min(1, 0.3 + dist / 0.6);
+            pose.pos.addScaledVector(tmpD, Math.min(dist, v * dt) / dist);
+          }
+          pose.pos.y += (STAND_Y - pose.pos.y) * Math.min(1, dt * 10);
+          return false;
+        },
+      });
+    }
+    // hiding: peek out to one side or the other every couple of seconds
+    function peek() {
+      let next = rand(0.8, 1.4), side = Math.random() < 0.5 ? -1 : 1, out = false;
+      return (t) => {
+        if (t < next) return;
+        out = !out;
+        if (out) side = Math.random() < 0.7 ? -side : side;
+        pose.leanGoal = out ? side : 0;
+        next = t + (out ? rand(1.0, 1.5) : rand(1.2, 2.2));
+      };
+    }
+
+    /* the behaviours (built fresh each time, so random parts differ every visit) */
+    const BEHAVIOURS = {
+      HIDE_BEHIND_TREE: () => [
+        hop(BACK_LANE, { h: 1.5, stand: 1 }),          // hop down off the back of the branch
+        walkTo(HIDE_SPOT, 1.3),
+        face(0),
+        set({ rollGoal: -0.22, squeezeGoal: 1 }),      // press against the leaning trunk, suck in the tummy
+        hold(rand(7, 9.5), peek()),
+        set({ leanGoal: 0, rollGoal: 0.04, squeezeGoal: 0 }),
+        hold(0.6),
+        walkTo(BACK_LANE, 1.3),
+        hop(HOME, { h: 1.5, stand: 0, yawEnd: 0 }),
+      ],
+      BRANCH_HOP: () => {
+        // happy hopping on its own branch, in a random order: a big jump, little shuffle hops along
+        // the branch and back, and a few quick bounces. It keeps facing you (turning in the air would
+        // swing the floppy hat into the twigs) and jumps stay low enough to keep the hat on screen.
+        const S = 0.35;                                  // gentle squash & stretch keeps it clear of the leaves and the screen top
+        const moves = shuffled([
+          () => [hop(HOME, { h: 0.38, air: 0.62, squash: S })],
+          () => [hop(SIDE_SEAT, { h: 0.3, turn: 0, squash: S }), hold(rand(0.4, 0.8)), hop(HOME, { h: 0.3, turn: 0, squash: S }),
+                 hold(rand(0.3, 0.6)), hop(SIDE_SEAT, { h: 0.25, turn: 0, squash: S }), hop(HOME, { h: 0.25, turn: 0, squash: S })],
+          () => [hop(HOME, { h: 0.25, squash: S }), hop(HOME, { h: 0.32, squash: S }), hop(HOME, { h: 0.25, squash: S })],
+        ]);
+        const steps = [];
+        for (const m of moves) steps.push(...m(), hold(rand(0.6, 1.2)));
+        return steps;
+      },
+      HAPPY_WALK: () => {
+        // a stroll along the open grass behind the tree, left to right and back. The trunk and the
+        // low branch hide it now and then as it passes behind them. Both ends stay on screen on
+        // every aspect ratio (the left one just reaches the low bush behind the lane).
+        const d = camera.userData.dist || 12.5;
+        const edge = (camera.userData.halfW || 6) * (d - WALK_Z) / d - 1.6;
+        const left = V(-THREE.MathUtils.clamp(edge, 1.4, 2.6), STAND_Y, WALK_Z), right = V(THREE.MathUtils.clamp(edge, 1.4, 2.7), STAND_Y, WALK_Z);
+        return [
+          hop(BACK_LANE, { h: 1.5, stand: 1 }),        // hop down off the back of the branch
+          walkTo(left), walkTo(right), walkTo(left), walkTo(BACK_LANE),
+          hop(HOME, { h: 1.5, stand: 0, yawEnd: 0 }),
+        ];
+      },
+    };
+    const ALIAS = { hide: 'HIDE_BEHIND_TREE', hop: 'BRANCH_HOP', walk: 'HAPPY_WALK' };
+
+    let queue = [], qi = 0, last = null;
+    function newRound() {
+      queue = shuffled(Object.keys(BEHAVIOURS));
+      if (queue[0] === last) queue.push(queue.shift());   // never the same behaviour twice in a row
+      qi = 0;
+    }
+    newRound();
+    const forced = ALIAS[(location.search.match(/[?&]koala=(\w+)/) || [])[1]];
+    if (forced) { queue.splice(queue.indexOf(forced), 1); queue.unshift(forced); }
+    const DBG = forced ? (window.KOALA_DEBUG = { freeze: false, get state() { return state; }, get step() { return si; }, pose,
+      advance(sec) { const f = this.freeze; this.freeze = false; for (let i = 0; i < sec * 30; i++) update(1 / 30); this.freeze = f; } }) : null;
+    const SPEED = forced ? +(location.search.match(/[?&]kspeed=([\d.]+)/) || [])[1] || 1 : 1;   // testing only: run the behaviours faster
+
+    let state = 'DEFAULT', steps = null, si = 0, cur = null;
+    let homeLeft = 6;                                     // seconds the koala sits and waves before the first behaviour
+
+    function begin(name) {
+      state = name; steps = BEHAVIOURS[name](); si = 0; cur = steps[0]();
+    }
+    function goHome() {
+      last = state; state = 'DEFAULT'; steps = cur = null; homeLeft = rand(5, 7);
+      Object.assign(pose, { standGoal: 0, walkGoal: 0, yawGoal: 0, rollGoal: 0.04, leanGoal: 0, squeezeGoal: 0 });
+    }
+
+    let pokedAt = -1e9;                                   // last time the koala was clicked (react())
+    function update(dt) {
+      if (DBG && DBG.freeze) return;
+      dt *= SPEED;
+      const talking = performance.now() - pokedAt < 3500;  // just clicked: stop and wave back for a moment
+      const busy = talking || zoomId || JR.mode !== 'idle' || (postcardUI && !pcEl.hidden) || dragging;
+      if (state === 'DEFAULT') {
+        if (!busy && !reduceMotion) homeLeft -= dt;
+        if (homeLeft <= 0) {
+          if (qi >= queue.length) newRound();
+          begin(queue[qi++]);
+        }
+      } else if (cur.pausable && talking) {
+        // someone clicked the koala: stop, turn to them and wave, then carry on
+        pose.walkGoal = 0; pose.yawGoal = 0;
+      } else if (cur.update(dt)) {
+        si++;
+        if (si < steps.length) cur = steps[si](); else goHome();
+      }
+
+      // smooth everything toward its goal so switching states never snaps
+      const k = n => Math.min(1, dt * n);
+      pose.yaw += angDiff(pose.yaw, pose.yawGoal) * k(6);
+      pose.yaw = Math.atan2(Math.sin(pose.yaw), Math.cos(pose.yaw));   // keep it in -π..π (same rotation, no drift over many rounds)
+      pose.roll += (pose.rollGoal - pose.roll) * k(4);
+      pose.stand += (pose.standGoal - pose.stand) * k(5);
+      pose.walk += (pose.walkGoal - pose.walk) * k(6);
+      pose.squeeze += (pose.squeezeGoal - pose.squeeze) * k(3);
+      pose.lean += (pose.leanGoal - pose.lean) * k(4);
+      if (pose.walk > 0.01) pose.phase += dt * Math.PI * 2 * 1.55 * pose.walk;   // ~1.5 strides per second
+    }
+
+    function poseLeg(L, stand, swing) {
+      const r = L.stand * stand + swing;
+      L.leg.rotation.x = r;
+      L.foot.rotation.x = -r * 0.85;                      // keep the sole roughly flat
+    }
+    // write the pose into the koala's transforms (b = the click bounce spring)
+    function apply(b) {
+      const p = pose, sw = Math.sin(p.phase);
+      const legAmp = 0.5 * p.walk;
+      // body bob: feet stay planted as the legs spread, plus a cheerful hop in each step
+      const bob = (-0.95 * (1 - Math.cos(legAmp * sw)) + Math.abs(Math.cos(p.phase)) * 0.09) * p.walk;
+      const sy = 1 + p.squash;
+      const feet = -THREE.MathUtils.lerp(1.4, legL.drop, p.stand);       // lowest point under the origin
+      koala.position.set(
+        p.pos.x + p.lean * 0.55,
+        p.pos.y + bob + feet * (1 - sy) + Math.max(0, b) * 0.12 + Math.abs(p.lean) * 0.06,
+        p.pos.z);
+      koala.rotation.set(0, p.yaw, p.roll + sw * 0.05 * p.walk - p.lean * 0.2);
+      const sx = (1 - b * 0.035 - p.squash * 0.45) * (1 - p.squeeze * 0.12);
+      koala.scale.set(sx, (1 + b * 0.07) * sy, 1 - b * 0.035 - p.squash * 0.45);
+
+      poseLeg(legL, p.stand, sw * legAmp);
+      poseLeg(legR, p.stand, -sw * legAmp);
+      head.rotation.z += Math.sin(p.phase * 0.5) * 0.09 * p.walk - p.lean * 0.18;   // happy head tilt, lean into the peek
+    }
+
+    return {
+      update, apply, pose,
+      poke() { pokedAt = performance.now(); },
+      atHome: () => state === 'DEFAULT' && pose.pos.distanceToSquared(HOME) < 0.01,
+      // still moving or still settling into a pose?
+      moving: () => {
+        const e = 0.002, p = pose;
+        return state !== 'DEFAULT' || p.walk > 0.01 || Math.abs(p.squash) > e
+          || Math.abs(angDiff(p.yaw, p.yawGoal)) > e || Math.abs(p.roll - p.rollGoal) > e || Math.abs(p.stand - p.standGoal) > e
+          || Math.abs(p.squeeze - p.squeezeGoal) > e || Math.abs(p.lean - p.leanGoal) > e;
+      },
+      get state() { return state; },
+    };
+  })();
+
   /* ---------- loop ---------- */
   const clock = new THREE.Clock();
   let first = true, frameNo = 0;
+  const lastHeadRot = new THREE.Euler();
   const tmp = new THREE.Vector3();
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), zPos = new THREE.Vector3(), zLook = new THREE.Vector3();
   const jarPos = new THREE.Vector3(), jarLook = new THREE.Vector3();
@@ -2000,8 +2528,10 @@
     bounceV += (-130 * bounce - 7 * bounceV) * dt;
     bounce += bounceV * dt;
     const b = bounce;
-    koala.scale.set(1 - b * 0.035, 1 + b * 0.07, 1 - b * 0.035);
-    koala.position.y = 0.05 + Math.max(0, b) * 0.12;
+
+    // behaviour state machine (sit / hide / hop / walk)
+    KB.update(dt);
+    const walkK = 1 - KB.pose.walk * 0.6;              // look around less while walking
 
     // idle breathing
     const br = Math.sin(t * 1.7);
@@ -2009,12 +2539,13 @@
     head.position.y = 1.5 + br * 0.018;
 
     // head looks at pointer
-    const ry = THREE.MathUtils.clamp(pointer.x * 0.55, -0.6, 0.6) - yaw * 0.25;
-    const rx = THREE.MathUtils.clamp(pointer.y * 0.3, -0.3, 0.3);
+    const ry = (THREE.MathUtils.clamp(pointer.x * 0.55, -0.6, 0.6) - yaw * 0.25) * walkK;
+    const rx = THREE.MathUtils.clamp(pointer.y * 0.3, -0.3, 0.3) * walkK;
     head.rotation.y += (ry - head.rotation.y) * Math.min(1, dt * 6);
     head.rotation.x += (rx - head.rotation.x) * Math.min(1, dt * 6);
     head.rotation.z = Math.sin(t * 0.8) * 0.02 - pointer.x * 0.05;
-    body.rotation.y += (pointer.x * 0.12 - body.rotation.y) * Math.min(1, dt * 4);
+    body.rotation.y += (pointer.x * 0.12 * walkK - body.rotation.y) * Math.min(1, dt * 4);
+    KB.apply(b);
 
     // ears
     earWiggle.v = Math.max(0, earWiggle.v - dt * 1.2);
@@ -2026,14 +2557,18 @@
     updateJar(dt, t);
 
     // waving (greeting, after clicks, and every so often on its own)
-    if (N.autoWave && !dragging && !bubbleOn && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }
+    // (the automatic wave only happens while sitting at home; clicks wave anywhere)
+    if (N.autoWave && !dragging && !bubbleOn && KB.atHome() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }
     waveTimer = Math.max(0, waveTimer - dt);
     waveAmt += ((waveTimer > 0 ? 1 : 0) - waveAmt) * Math.min(1, dt * 7);
     const idleL = Math.sin(t * 1.1) * 0.03;
-    armL.rotation.z = idleL * (1 - waveAmt) + waveAmt * (0.75 + Math.sin(t * 13) * 0.3);
-    armL.rotation.x = waveAmt * -0.15;
+    // standing: the raised left arm hangs down; walking: both arms swing opposite the legs
+    const armSwing = Math.sin(KB.pose.phase) * 0.7 * KB.pose.walk;
+    armL.rotation.z = (idleL + KB.pose.stand * 2.3) * (1 - waveAmt) + waveAmt * (0.75 + Math.sin(t * 13) * 0.3);
+    armL.rotation.x = -armSwing * (1 - waveAmt) + waveAmt * -0.15;
     head.rotation.z += waveAmt * 0.07;
-    armR.rotation.z = Math.sin(t * 1.1 + 1) * -0.02;
+    armR.rotation.z = Math.sin(t * 1.1 + 1) * -0.02 - KB.pose.stand * 0.25;
+    armR.rotation.x = armSwing;
 
     // wind: canopy, limbs, bushes and stems all read the same state
     updateWind(t);
@@ -2067,7 +2602,7 @@
         // drift with the wind: gusts push sideways and hold leaves up a little longer
         const p = f.m.position, ws = windAt(p.x, t), hw = (camera.userData.halfW || 6) + 1.2;
         p.y -= f.vy * (1 - ws * 0.35) * dt;
-        p.x += (Math.sin(t * f.sway + f.ph) * 0.35 + wind.dir.x * (0.3 + ws * (f.gust ? 2.6 : 1.9))) * dt;
+        p.x += (Math.sin(t * f.sway + f.ph) * 0.35 + wind.dir.x * (0.12 + ws * (f.gust ? 1.3 : 0.85))) * dt;
         p.z += (wind.dir.y * ws * 0.3 + Math.cos(t * f.sway * 0.7 + f.ph) * 0.08) * dt;
         p.z = Math.max(-2, Math.min(3, p.z));
         const out = p.y < -2.4 || p.x > hw;
@@ -2078,21 +2613,19 @@
       const spinK = f.burst ? 1 : 1 + windAt(f.m.position.x, t) * 0.8;
       f.m.rotation.x += f.spin.x * dt * spinK; f.m.rotation.y += f.spin.y * dt * spinK; f.m.rotation.z += f.spin.z * dt * spinK;
     }
-    // severe wind: leaves are ripped from the crown all the time, in bursts during gusts
-    if (!reduceMotion && gustLeaves < 20 && Math.random() < dt * (0.8 + wind.gust * 4)) tearLeaf();
+    if (!reduceMotion && gustLeaves < 6 && Math.random() < dt * wind.gust * wind.gust * 0.9) tearLeaf();
 
-    // wind streaks: always some in the air, a rush of them when a gust slams through
-    if (!reduceMotion && streaks.length < 18 && Math.random() < dt * (3 + wind.gust * 5)) spawnStreak();
+    // breeze streaks: rare in calm air, a few more when a gust rolls through
+    if (!reduceMotion && streaks.length < 4 && Math.random() < dt * (0.04 + wind.gust * 0.45)) spawnStreak();
     for (let i = streaks.length - 1; i >= 0; i--) {
       const st = streaks[i];
       st.life += dt;
       const k = st.life / st.max;
-      st.s.position.x += wind.dir.x * (2.5 + wind.strength * 3.5) * dt;
+      st.s.position.x += wind.dir.x * (1.1 + wind.strength * 1.6) * dt;
       st.s.position.y += Math.sin(st.life * 2.1) * 0.06 * dt;
       st.s.material.opacity = Math.sin(Math.PI * Math.min(1, k)) * st.peak;
       if (k >= 1) { scene.remove(st.s); st.s.material.dispose(); streaks.splice(i, 1); }
     }
-    if (DUST_N) updateDust(dt, t);
 
     // hearts
     for (let i = hearts.length - 1; i >= 0; i--) {
@@ -2138,7 +2671,14 @@
 
     giant.style.transform = `translate(calc(-50% + ${(-pointer.x * 18).toFixed(1)}px), calc(-50% + ${(scroll * 80).toFixed(1)}px))`;
 
-    renderer.shadowMap.needsUpdate = (frameNo++ & 1) === 0;
+    // shadows are redrawn every other frame to save work, but every frame while the koala moves:
+    // a stale map draws the koala's shadow where it was a frame earlier, and that shadow then
+    // blinks on and off across its own back (most visible when it faces away from the sun).
+    const hr = head.rotation;
+    const headTurning = Math.abs(hr.x - lastHeadRot.x) + Math.abs(hr.y - lastHeadRot.y) + Math.abs(hr.z - lastHeadRot.z) > 0.002;
+    lastHeadRot.copy(hr);
+    const koalaMoving = KB.moving() || Math.abs(bounce) > 0.002 || waveAmt > 0.01 || headTurning;
+    renderer.shadowMap.needsUpdate = (frameNo++ & 1) === 0 || koalaMoving;
     renderer.render(scene, camera);
     placeBubble();
 
