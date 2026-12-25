@@ -116,6 +116,42 @@
   // strength = base breeze + slow gusts (layered incommensurate sines, shaped so
   // gusts come and go every ~10-25 s). windAt() delays the gust along x, so a
   // gust visibly travels across the scene instead of hitting everything at once.
+  // ===== WINDY WEATHER: START (turned off, kept for later) =====
+  // const wind = {
+    // dir: new THREE.Vector2(1, 0.22).normalize(),
+    // base: 0.8,           // severe weather: a strong wind that never lets up
+    // gustAmp: 0.9,        // violent gusts on top (strength peaks at ~1.7)
+    // travel: 10,          // gust front speed, units / s
+    // gust: 0, strength: 0,
+  // };
+  // const windU = { uTime: { value: 0 }, uWind: { value: 0 }, uDir: { value: wind.dir } };
+  // function gustAt(t) {
+    // t *= 2.2;            // gusts roll in much more often
+    // const g = Math.sin(t * 0.23) * 0.5 + Math.sin(t * 0.37 + 1.7) * 0.35
+            // + Math.sin(t * 0.083 + 4.1) * 0.45 + Math.sin(t * 0.61 + 0.4) * 0.12
+            // + Math.sin(t * 1.9 + 2.3) * 0.12;                 // short buffets inside each gust
+    // return THREE.MathUtils.smoothstep(g, -0.1, 1.05);
+  // }
+  // const windAt = (x, t) => (reduceMotion ? 0 : wind.base + wind.gustAmp * gustAt(t - (x + 8) / wind.travel));
+  // function updateWind(t) {
+    // if (reduceMotion) { wind.gust = wind.strength = 0; windU.uWind.value = 0; return; }
+    // wind.gust = gustAt(t);
+    // wind.strength = wind.base + wind.gustAmp * wind.gust;
+    // windU.uTime.value = t;
+    // windU.uWind.value += (wind.strength - windU.uWind.value) * 0.08;   // tiny extra smoothing for shaders
+  // }
+  // // rotates a pivot with a wind lean plus a soft two-sine flutter.
+  // // o: { x (scene x for gust delay), delay (s), lean, amp, freq, phase, bx, bz }
+  // function windSway(node, t, o) {
+    // const s = windAt(o.x, t - o.delay);
+    // const k = 0.35 + s;
+    // const f = o.freq * 2.4;                    // severe wind: branches thrash instead of swaying
+    // const fl = Math.sin(t * f + o.phase) * 0.65 + Math.sin(t * f * 1.73 + o.phase * 1.3) * 0.35;
+    // node.rotation.z = o.bz - wind.dir.x * s * o.lean - fl * o.amp * k;
+    // node.rotation.x = o.bx + wind.dir.y * s * o.lean * 0.6 + Math.sin(t * f * 0.77 + o.phase + 1.1) * o.amp * 0.5 * k;
+  // }
+  // ===== WINDY WEATHER: END =====
+  // ===== SUNNY WEATHER: START (active) =====
   const wind = {
     dir: new THREE.Vector2(1, 0.22).normalize(),
     base: 0.28,          // calm breeze that is always there
@@ -146,6 +182,7 @@
     node.rotation.z = o.bz - wind.dir.x * s * o.lean - fl * o.amp * k;
     node.rotation.x = o.bx + wind.dir.y * s * o.lean * 0.6 + Math.sin(t * o.freq * 0.77 + o.phase + 1.1) * o.amp * 0.5 * k;
   }
+  // ===== SUNNY WEATHER: END =====
   // injects wind into a built-in material's vertex shader
   function windShader(mat, key, glsl, attrs = '') {
     mat.customProgramCacheKey = () => key;
@@ -213,7 +250,8 @@
   scene.add(world);
 
   // ground
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(6.5, 64), M.ground);
+  const GRASS_SCALE = 1.5;                         // how far the lawn (ground, grass tufts, flowers) reaches; 1 = the original size
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(6.5 * GRASS_SCALE, 96), M.ground);
   ground.rotation.x = -Math.PI / 2; ground.position.y = -2.5; ground.receiveShadow = true;
   world.add(ground);
   const patch = new THREE.Mesh(new THREE.CircleGeometry(2.6, 48), M.sun);
@@ -227,7 +265,12 @@
   grassMats.forEach((m, i) => windShader(m, 'grass' + i, `
     float gh = max(position.y + 2.5, 0.0);
     float gp = position.x * 0.9 + position.z * 0.6;
+    // ===== WINDY WEATHER: START (turned off, kept for later) =====
+    // float gw = sin(uTime * 3.2 - gp) * 0.6 + sin(uTime * 5.3 - gp * 1.7) * 0.4;
+    // ===== WINDY WEATHER: END =====
+    // ===== SUNNY WEATHER: START (active) =====
     float gw = sin(uTime * 1.3 - gp) * 0.6 + sin(uTime * 2.1 - gp * 1.7) * 0.4;
+    // ===== SUNNY WEATHER: END =====
     float gb = (uWind * 0.5 + gw * (0.07 + uWind * 0.14)) * gh * gh * 0.2;
     transformed.x += uDir.x * gb;
     transformed.z += uDir.y * gb;
@@ -238,18 +281,32 @@
   const dummy = new THREE.Object3D();
   // the envelope jar stands on the ground under the tip of the low branch (move it here)
   const JAR_POS = new THREE.Vector3(-2.15, -2.5, 0.95), JAR_SCALE = 1.4;
-  for (let i = 0; i < 130; i++) {
-    const a = rand(0, Math.PI * 2), r = rand(1.8, 5.2);
-    const x = Math.cos(a) * r, z = Math.sin(a) * r * 0.8 + 0.5;
-    if (Math.abs(x - 0.5) < 1.3 && z < 0.5) continue;
+  // picnic on side 2: carpet centre, turn, design size (w × d) and how much it is scaled up (size). It lies just past the koala lane behind the tree, left of its hiding spot; the basket keeps clear of every walk.
+  const PICNIC = { x: -1.0, z: -5.85, rot: Math.PI + 0.1, w: 3.0, d: 2.2, size: 1.5 };   // size 1.5: a 4.5 × 3.3 carpet the koala can sit on comfortably
+  // how far (x, z) is outside the carpet (0 or less = on it)
+  const picnicGap = (x, z) => {
+    const dx = x - PICNIC.x, dz = z - PICNIC.z, c = Math.cos(PICNIC.rot), sn = Math.sin(PICNIC.rot);
+    const lx = Math.abs(dx * c - dz * sn) - PICNIC.w * PICNIC.size / 2, lz = Math.abs(dx * sn + dz * c) - PICNIC.d * PICNIC.size / 2;
+    return lx > 0 || lz > 0 ? Math.hypot(Math.max(lx, 0), Math.max(lz, 0)) : Math.max(lx, lz);
+  };
+  const GRASS_OUTER = 5.2 * GRASS_SCALE;
+  // same thickness as before: tuft count grows with the ring area
+  const GRASS_TUFTS = Math.round(130 * (GRASS_OUTER ** 2 - 1.8 ** 2) / (5.2 ** 2 - 1.8 ** 2));
+  for (let i = 0; i < GRASS_TUFTS; i++) {
+    const a = rand(0, Math.PI * 2), r = rand(1.8, GRASS_OUTER);
+    // the front stays a squashed oval like before; the back reaches further so the far side (side 2) is grassy too
+    const x = Math.cos(a) * r, z = Math.sin(a) * r * (Math.sin(a) < 0 ? 1.05 : 0.8) + 0.5;
+    if (Math.abs(x - 0.5) < 1.3 && z < 0.5 && z > -5.3) continue;   // clear strip behind the trunk for the koala (ends past its hiding spot)
     if (Math.abs(x - JAR_POS.x) < 0.75 && z > JAR_POS.z - 0.7 && z < JAR_POS.z + 2.5) continue;   // keep the jar (and the view of it) clear of tall grass
     if (Math.hypot(x + 4.25, z - 1.75) < 1.15) continue;   // the giant celosia grows here
+    const pg = picnicGap(x, z);
+    if (pg < 0.3) continue;                                // no grass through the picnic carpet
     const n = 3 + (Math.random() * 3 | 0);
     for (let k = 0; k < n; k++) {
       const bk = grassBuckets[Math.random() * grassMats.length | 0];
       dummy.position.set(x, -2.5, z);
       dummy.rotation.set(rand(-0.35, 0.35), 0, rand(-0.4, 0.4));
-      dummy.scale.set(1, rand(0.35, 1.1) * (r > 3.8 ? 1.2 : 0.8), 1);
+      dummy.scale.set(1, rand(0.35, 1.1) * (r > 3.8 ? 1.2 : 0.8) * (pg < 1.6 ? 0.5 : 1), 1);   // taller toward the outside, short round the picnic so it stays in view
       dummy.updateMatrix();
       const g = grassGeo.clone().applyMatrix4(dummy.matrix);
       const p = g.attributes.position.array, nr = g.attributes.normal.array, ix = g.index.array;
@@ -322,7 +379,12 @@
   // per-vertex rustle: outer puffs (aFlex → 1) flutter and lean more than the core
   windShader(foliageMat, 'foliage', `
     float fp = dot(position, vec3(2.3, 1.7, 2.9));
+    // ===== WINDY WEATHER: START (turned off, kept for later) =====
+    // float fl = sin(uTime * 5.0 + fp) * 0.6 + sin(uTime * 7.6 + fp * 1.3) * 0.4;
+    // ===== WINDY WEATHER: END =====
+    // ===== SUNNY WEATHER: START (active) =====
     float fl = sin(uTime * 2.2 + fp) * 0.6 + sin(uTime * 3.4 + fp * 1.3) * 0.4;
+    // ===== SUNNY WEATHER: END =====
     transformed += normal * fl * aFlex * (0.012 + uWind * 0.028);
     transformed.x += uDir.x * aFlex * aFlex * uWind * 0.05;
     transformed.z += uDir.y * aFlex * aFlex * uWind * 0.05;`, 'attribute float aFlex;\n');
@@ -696,10 +758,11 @@
   // keep-out circles [x, z, radius]: trunk, jar, the mailbox post (wide and narrow layouts), the celosia, the lilies
   const KEEP_OUT = [[trunkBase.x, trunkBase.z, 1.25], [JAR_POS.x, JAR_POS.z, 0.85], [2.57, 1.44, 0.42], [2.02, 1.73, 0.42], [-4.25, 1.5, 0.95], ...LILIES.map(L => [...L.base, 0.3])];
   const flowerSpots = [];
-  const canPlant = (x, z) => Math.hypot(x, z) < 5.9
-    && z > -1.7                                                                       // the koala strolls behind the tree
+  const canPlant = (x, z) => Math.hypot(x, z) < 5.9 * GRASS_SCALE
+    && (z > -1.7 || z < -5.3)                                                         // the koala strolls (and hides) behind the tree
     && !(Math.abs(x - JAR_POS.x) < 0.7 && z > JAR_POS.z && z < JAR_POS.z + 1.9)        // clear view of the jar
     && KEEP_OUT.every(([kx, kz, r]) => Math.hypot(x - kx, z - kz) > r)
+    && picnicGap(x, z) > 0.7                                                           // not on (or right in front of) the picnic carpet
     && flowerSpots.every(f => Math.hypot(x - f.x, z - f.z) > 0.27);
   const flowerBatch = floraBatch();
   function plantFlower(kind, colours, x, z) {
@@ -719,8 +782,10 @@
     flowerBatch.add(eyeGeo, mat4(tip, aim(dir), size * F.eye), flat(kind === 'daisy' ? 0xf5bd3a : 0xfbe7a0), base, h);
   }
   // little drifts of one kind and colour, like flowers that seeded themselves
-  for (let tries = 0; tries < 1500 && flowerSpots.length < 84; tries++) {
-    const a = rand(0, Math.PI * 2), r = 5.8 * Math.sqrt(Math.random()), cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+  // same density as before over the wider lawn: the count grows with the area
+  const FLOWER_COUNT = Math.round(84 * GRASS_SCALE ** 2);
+  for (let tries = 0; tries < 1500 * GRASS_SCALE ** 2 && flowerSpots.length < FLOWER_COUNT; tries++) {
+    const a = rand(0, Math.PI * 2), r = 5.8 * GRASS_SCALE * Math.sqrt(Math.random()), cx = Math.cos(a) * r, cz = Math.sin(a) * r;
     const kind = pick(['daisy', 'daisy', 'blossom', 'blossom', 'tulip']), colours = pick(PALETTE[kind]);
     for (let k = 1 + (Math.random() * 4 | 0); k > 0; k--) {
       const x = cx + rand(-0.5, 0.5), z = cz + rand(-0.4, 0.4);
@@ -732,11 +797,202 @@
   // exactly the grass wave, so flowers and blades around them move together
   flowerBatch.mesh('flower', `
     float fh = aSway.x, gp = aSway.y * 0.9 + aSway.z * 0.6;
+    // ===== WINDY WEATHER: START (turned off, kept for later) =====
+    // float gw = sin(uTime * 3.2 - gp) * 0.6 + sin(uTime * 5.3 - gp * 1.7) * 0.4;
+    // ===== WINDY WEATHER: END =====
+    // ===== SUNNY WEATHER: START (active) =====
     float gw = sin(uTime * 1.3 - gp) * 0.6 + sin(uTime * 2.1 - gp * 1.7) * 0.4;
+    // ===== SUNNY WEATHER: END =====
     float gb = (uWind * 0.5 + gw * (0.07 + uWind * 0.14)) * fh * fh * 0.42;
     transformed.x += uDir.x * gb;
     transformed.z += uDir.y * gb;
     transformed.y -= abs(gb) * fh * 0.3;`);
+
+  /* ---------- picnic on side 2 (behind the tree): gingham carpet, wicker basket of fruit, koala cookies ----------
+     It sits past the koala's walking lane and hiding spot, so its strolls never cross it.
+     Everything is laid out as seen from side 2: local +z faces the camera when the world is turned round. */
+  {   // own scope: these names (rim, base, plate …) are used elsewhere in the file
+    const picnic = new THREE.Group();
+    picnic.position.set(PICNIC.x, -2.5, PICNIC.z); picnic.rotation.y = PICNIC.rot; picnic.scale.setScalar(PICNIC.size);   // built at design size, scaled as a whole
+    world.add(picnic);
+    const pMat = (color, rough = 0.8, extra = {}) => new THREE.MeshStandardMaterial(Object.assign({ color, roughness: rough }, extra));
+    const pAdd = (geo, mat, x, y, z, parent = picnic, shadow = true) => {
+      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z);
+      m.castShadow = shadow; m.receiveShadow = true; parent.add(m); return m;
+    };
+    // carpet: red gingham with a darker hem and cream tassels on the short sides
+    const ginghamTex = (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 256;
+      const g = c.getContext('2d'), n = 8, s = 256 / n;
+      g.fillStyle = '#fbf5ec'; g.fillRect(0, 0, 256, 256);
+      g.fillStyle = 'rgba(205,64,66,0.55)';                // overlapping stripes make the darker squares, like real gingham
+      for (let i = 0; i < n; i += 2) { g.fillRect(i * s, 0, s, 256); g.fillRect(0, i * s, 256, s); }
+      for (let i = 0; i < 2600; i++) {                     // woven texture
+        g.fillStyle = Math.random() < 0.5 ? `rgba(255,255,255,${rand(0.04, 0.1)})` : `rgba(120,30,30,${rand(0.03, 0.07)})`;
+        g.fillRect(rand(0, 256), rand(0, 256), rand(1, 3), 1);
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(PICNIC.w / 0.9, PICNIC.d / 0.9); t.anisotropy = 8; return t;
+    })();
+    const carpetGeo = new THREE.PlaneGeometry(PICNIC.w, PICNIC.d, 30, 22);
+    carpetGeo.rotateX(-Math.PI / 2);
+    {
+      const p = carpetGeo.attributes.position;
+      for (let i = 0; i < p.count; i++) {                  // soft wrinkles so it reads as cloth lying on grass
+        const x = p.getX(i), z = p.getZ(i);
+        p.setY(i, 0.018 + Math.sin(x * 4.1 + 0.6) * Math.sin(z * 3.3) * 0.007 + Math.sin(x * 9 + z * 7) * 0.003);
+      }
+      carpetGeo.computeVertexNormals();
+    }
+    const carpet = pAdd(carpetGeo, pMat(0xffffff, 0.95, { map: ginghamTex }), 0, 0, 0, picnic, false);
+    const hemGeo = new THREE.PlaneGeometry(PICNIC.w + 0.1, PICNIC.d + 0.1); hemGeo.rotateX(-Math.PI / 2);
+    pAdd(hemGeo, pMat(0xb8423f, 0.95), 0, 0.01, 0, picnic, false);
+    {
+      const tassel = new THREE.CylinderGeometry(0.012, 0.006, 0.12, 5); tassel.rotateX(Math.PI / 2); tassel.translate(0, 0, 0.06);
+      const per = 16, tm = new THREE.InstancedMesh(tassel, pMat(0xf3e6cc, 1), per * 2), d = new THREE.Object3D();
+      for (let i = 0; i < per * 2; i++) {
+        const side = i < per ? 1 : -1, k = (i % per + 0.5) / per;
+        d.position.set((k - 0.5) * (PICNIC.w - 0.1), 0.012, side * (PICNIC.d / 2 + 0.05));
+        d.rotation.set(0, (side > 0 ? 0 : Math.PI) + rand(-0.25, 0.25), 0);
+        d.updateMatrix(); tm.setMatrixAt(i, d.matrix);
+      }
+      tm.receiveShadow = true; picnic.add(tm);
+    }
+    // soft contact shadows, so things sit on the cloth even where the shadow map doesn't reach
+    const blobTex = (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(40,20,10,0.55)'); gr.addColorStop(1, 'rgba(40,20,10,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+    })();
+    const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
+    const contact = (x, z, w, d, rot = 0) => {
+      const g = new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(g, blobMat); m.position.set(x, 0.032, z); m.rotation.y = rot; picnic.add(m);
+    };
+
+    // fruit & snacks (shared shapes)
+    const apple = (parent, x, y, z, s = 1, color = 0xd23f36) => {
+      const g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(s); g.rotation.set(rand(-0.3, 0.3), rand(0, 6.28), rand(-0.3, 0.3)); parent.add(g);
+      pAdd(new THREE.SphereGeometry(0.085, 18, 14).scale(1, 0.88, 1), pMat(color, 0.45), 0, 0.075, 0, g);
+      pAdd(new THREE.CylinderGeometry(0.006, 0.008, 0.05, 5), pMat(0x6b4a2b), 0, 0.165, 0, g).rotation.z = 0.25;
+      pAdd(new THREE.SphereGeometry(0.03, 8, 6).scale(1, 0.25, 0.5), pMat(0x5d9b48, 0.6), 0.03, 0.17, 0, g).rotation.z = -0.4;
+      return g;
+    };
+    const orange = (parent, x, y, z, s = 1) => {
+      const g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(s); parent.add(g);
+      pAdd(new THREE.IcosahedronGeometry(0.085, 3), pMat(0xf2952a, 0.65), 0, 0.083, 0, g);
+      pAdd(new THREE.SphereGeometry(0.014, 6, 4), pMat(0x6f8f3a), 0, 0.165, 0, g);
+      return g;
+    };
+    const grapes = (parent, x, y, z, s = 1) => {
+      const g = new THREE.Group(); g.position.set(x, y, z); g.scale.setScalar(s); g.rotation.set(0, rand(0, 6.28), -1.2); parent.add(g);
+      const gm = pMat(0x6d3f8e, 0.35), bg = new THREE.SphereGeometry(0.032, 10, 8);
+      for (let row = 0; row < 4; row++) {
+        const n = 4 - row, r = 0.022 * n;
+        for (let i = 0; i < n; i++) { const a = i / n * 6.28 + row; pAdd(bg, gm, Math.cos(a) * r, -row * 0.045, Math.sin(a) * r, g); }
+      }
+      pAdd(new THREE.CylinderGeometry(0.005, 0.006, 0.06, 4), pMat(0x6b4a2b), 0, 0.045, 0, g);
+      return g;
+    };
+    const banana = (parent, x, y, z, rot) => {
+      const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(0, rot, 0); parent.add(g);
+      const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(-0.16, 0.05, 0), new THREE.Vector3(0, 0.0, 0.1), new THREE.Vector3(0.16, 0.06, 0));
+      pAdd(new THREE.TubeGeometry(curve, 16, 0.033, 8), pMat(0xf3d250, 0.55), 0, 0.035, 0, g);
+      const tip = pMat(0x5a4320);
+      pAdd(new THREE.SphereGeometry(0.014, 6, 4), tip, -0.16, 0.085, 0, g);
+      pAdd(new THREE.CylinderGeometry(0.012, 0.015, 0.05, 5), pMat(0x9a8a3c), 0.18, 0.1, 0, g).rotation.z = -0.9;
+      return g;
+    };
+    const strawberry = (parent, x, z) => {
+      const g = new THREE.Group(); g.position.set(x, 0.05, z); g.rotation.set(0, rand(0, 6.28), Math.PI / 2 + rand(-0.3, 0.3)); parent.add(g);
+      pAdd(new THREE.ConeGeometry(0.048, 0.1, 12).rotateX(Math.PI), pMat(0xe2343f, 0.4), 0, 0, 0, g);
+      pAdd(new THREE.CylinderGeometry(0.042, 0.042, 0.01, 6), pMat(0x4f8a3a), 0, 0.05, 0, g);
+    };
+    // koala cookies: round biscuits with two ears and a little face, our own house snack
+    const biscuit = pMat(0xd9a15e, 0.9), choc = pMat(0x4a2c1c, 0.7), earIn = pMat(0xc98a50, 0.9);
+    const cookieBody = new THREE.CylinderGeometry(0.075, 0.075, 0.03, 22), cookieEar = new THREE.CylinderGeometry(0.034, 0.034, 0.028, 14);
+    const cookieDot = new THREE.SphereGeometry(0.011, 8, 6).scale(1, 0.4, 1), cookieNose = new THREE.SphereGeometry(0.02, 10, 8).scale(1, 0.45, 1.25);
+    const koalaCookie = (parent, x, y, z, tilt = 0) => {
+      const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(tilt, rand(-0.5, 0.5), 0); parent.add(g);
+      pAdd(cookieBody, biscuit, 0, 0.015, 0, g);
+      for (const s of [-1, 1]) {
+        pAdd(cookieEar, biscuit, s * 0.07, 0.016, -0.05, g);
+        pAdd(new THREE.CylinderGeometry(0.018, 0.018, 0.004, 10), earIn, s * 0.07, 0.031, -0.05, g, false);
+        pAdd(cookieDot, choc, s * 0.03, 0.031, -0.012, g, false);           // eyes
+      }
+      pAdd(cookieNose, choc, 0, 0.032, 0.018, g, false);                     // big koala nose
+      return g;
+    };
+
+    // wicker basket
+    const wickerTex = (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = '#a8743f'; g.fillRect(0, 0, 128, 128);
+      for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
+        const x = col * 16 + (row % 2 ? 8 : 0), y = row * 16;
+        const gr = g.createLinearGradient(0, y, 0, y + 14);
+        gr.addColorStop(0, '#d8a868'); gr.addColorStop(0.5, '#c4904f'); gr.addColorStop(1, '#8e5f30');
+        g.fillStyle = gr; g.beginPath(); g.ellipse(x + 8, y + 8, 9, 6.5, 0, 0, Math.PI * 2); g.fill();
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 2); return t;
+    })();
+    const wicker = pMat(0xffffff, 0.95, { map: wickerTex, side: THREE.DoubleSide });
+    const wickerRim = pMat(0x9b6a38, 0.9);
+    const basket = new THREE.Group(); basket.position.set(0.62, 0.02, -0.4); basket.rotation.y = -0.35; picnic.add(basket);
+    const BW = 0.42, BD = 0.66, BH = 0.36;                                   // half-width, depth ratio, height
+    pAdd(new THREE.CylinderGeometry(BW, BW * 0.85, BH, 32, 1, true).scale(1, 1, BD), wicker, 0, BH / 2, 0, basket);
+    pAdd(new THREE.CircleGeometry(BW * 0.85, 32).rotateX(-Math.PI / 2).scale(1, 1, BD), wickerRim, 0, 0.005, 0, basket);
+    const rim = pAdd(new THREE.TorusGeometry(BW, 0.03, 8, 40), wickerRim, 0, BH, 0, basket);
+    rim.rotation.x = Math.PI / 2; rim.scale.set(1, BD, 1);
+    const base = pAdd(new THREE.TorusGeometry(BW * 0.85, 0.022, 6, 36), wickerRim, 0, 0.02, 0, basket);
+    base.rotation.x = Math.PI / 2; base.scale.set(1, BD, 1);
+    pAdd(new THREE.TorusGeometry(BW * 0.92, 0.026, 8, 28, Math.PI), wickerRim, 0, BH, 0, basket);   // handle, arching over the long side
+    // a gingham napkin tucked in, then the fruit piled on top of it
+    const napkin = new THREE.PlaneGeometry(0.62, 0.42, 8, 6); napkin.rotateX(-Math.PI / 2);
+    { const p = napkin.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.sin(p.getX(i) * 9) * 0.02 + Math.cos(p.getZ(i) * 11) * 0.015); napkin.computeVertexNormals(); }
+    pAdd(napkin, pMat(0xffffff, 0.95, { map: ginghamTex, side: THREE.DoubleSide }), 0, BH - 0.06, 0, basket, false);
+    apple(basket, -0.2, BH - 0.1, -0.02);
+    apple(basket, 0.02, BH - 0.07, 0.08, 1, 0x9fc24a);
+    orange(basket, -0.04, BH - 0.1, -0.12);
+    orange(basket, 0.2, BH - 0.11, -0.02, 0.95);
+    banana(basket, 0.08, BH - 0.02, 0.02, 0.4);
+    grapes(basket, -0.26, BH + 0.05, 0.1, 1.05);
+    koalaCookie(basket, 0.27, BH - 0.01, 0.1, -0.5);
+    koalaCookie(basket, 0.2, BH - 0.0, 0.15, -0.7);
+    contact(0.62, -0.4, 1.15, 0.85, -0.35);
+
+    // plate of koala cookies in front
+    const plate = new THREE.Group(); plate.position.set(-0.42, 0.02, 0.28); picnic.add(plate);
+    pAdd(new THREE.CylinderGeometry(0.3, 0.24, 0.03, 36), pMat(0xf8f4ea, 0.35), 0, 0.015, 0, plate);
+    const plateRim = pAdd(new THREE.TorusGeometry(0.29, 0.012, 6, 40), pMat(0x8fb7d6, 0.4), 0, 0.03, 0, plate);
+    plateRim.rotation.x = Math.PI / 2;
+    [[-0.1, -0.08], [0.09, -0.1], [0, 0.06], [-0.14, 0.1], [0.14, 0.08]].forEach(([x, z]) => koalaCookie(plate, x, 0.031, z));
+    koalaCookie(plate, 0.0, 0.06, -0.03, 0.12);                              // one stacked on top
+    contact(-0.42, 0.28, 0.8, 0.8);
+
+    // loose fruit spilling out next to the basket, and a sprig of eucalyptus (the koala's favourite)
+    apple(picnic, 0.05, 0.02, 0.0);
+    orange(picnic, 0.18, 0.02, 0.18);
+    banana(picnic, 0.75, 0.02, 0.25, -0.5);
+    [[0.38, 0.32], [0.44, 0.4], [0.33, 0.43]].forEach(([x, z]) => strawberry(picnic, x, z));
+    contact(0.15, 0.12, 0.5, 0.5);
+    {
+      const sprig = new THREE.Group(); sprig.position.set(-0.95, 0.03, 0.3); sprig.rotation.y = -0.4; picnic.add(sprig);   // front-left corner, away from the koala hiding spot
+      const stem = pMat(0x8a6a4a), leafM = pMat(0x7aa58f, 0.7), leafG = new THREE.SphereGeometry(1, 10, 6).scale(0.045, 0.01, 0.1);
+      for (let s = 0; s < 3; s++) {
+        const off = (s - 1) * 0.06, ang = (s - 1) * 0.25;
+        const st = pAdd(new THREE.CylinderGeometry(0.008, 0.01, 0.6, 5), stem, off, 0.012, 0, sprig);
+        st.rotation.set(0, ang, Math.PI / 2);
+        for (let k = 0; k < 6; k++) {
+          const u = -0.25 + k * 0.1, lf = pAdd(leafG, leafM, off + u * Math.cos(ang), 0.02 + rand(0, 0.015), -u * Math.sin(ang) + (k % 2 ? 0.07 : -0.07), sprig, false);
+          lf.rotation.y = ang + (k % 2 ? 0.7 : -0.7) + Math.PI / 2;
+        }
+      }
+      pAdd(new THREE.TorusGeometry(0.035, 0.008, 5, 12), pMat(0xe3d0a6), 0.05, 0.02, 0, sprig).rotation.y = Math.PI / 2;   // twine
+    }
+  }
 
   /* ---------- glass jar of kraft envelopes (click it: see "envelope jar" below) ---------- */
   // kraft paper with speckles, a flap and twine with a bow
@@ -1250,7 +1506,12 @@
     falling.push(f);
     return f;
   }
+  // ===== WINDY WEATHER: START (turned off, kept for later) =====
+  // const ambientCount = reduceMotion ? 0 : 28;
+  // ===== WINDY WEATHER: END =====
+  // ===== SUNNY WEATHER: START (active) =====
   const ambientCount = reduceMotion ? 0 : 11;
+  // ===== SUNNY WEATHER: END =====
   for (let i = 0; i < ambientCount; i++) makeFallingLeaf();
 
   // during a gust a few leaves tear loose from the crown and ride the wind off-screen
@@ -1265,6 +1526,70 @@
     gustLeaves++;
   }
 
+  // ===== WINDY WEATHER: START (turned off, kept for later) =====
+  // /* ---------- wind streaks: hand-drawn gale lines, always present, thickest during gusts ---------- */
+  // const streakTex = (() => {
+    // const c = document.createElement('canvas'); c.width = 256; c.height = 48;
+    // const g = c.getContext('2d');
+    // const grad = g.createLinearGradient(0, 0, 256, 0);
+    // grad.addColorStop(0, 'rgba(105,125,108,0)'); grad.addColorStop(0.35, 'rgba(105,125,108,1)');
+    // grad.addColorStop(0.75, 'rgba(105,125,108,0.85)'); grad.addColorStop(1, 'rgba(105,125,108,0)');
+    // g.strokeStyle = grad; g.lineCap = 'round'; g.lineWidth = 5;
+    // g.beginPath(); g.moveTo(6, 30); g.bezierCurveTo(70, 8, 150, 44, 250, 18); g.stroke();
+    // g.lineWidth = 3; g.globalAlpha = 0.7;
+    // g.beginPath(); g.moveTo(60, 40); g.bezierCurveTo(110, 26, 160, 44, 210, 32); g.stroke();
+    // return new THREE.CanvasTexture(c);
+  // })();
+  // const streaks = [];
+  // function spawnStreak() {
+    // const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: streakTex, transparent: true, depthWrite: false, opacity: 0 }));
+    // const len = rand(2, 3.4);
+    // s.scale.set(len, len * 0.19, 1);
+    // const hw = camera.userData.halfW || 6;
+    // s.position.set(rand(-hw, hw - 2), rand(-1.6, 4.2), rand(-1.5, 2));
+    // scene.add(s);
+    // streaks.push({ s, life: 0, max: rand(1.4, 2.2), peak: rand(0.45, 0.75) });
+  // }
+
+  // /* ---------- dust & grit: fine specks whipped across the scene by the storm ---------- */
+  // const DUST_N = reduceMotion ? 0 : 220;
+  // const dustPos = new Float32Array(DUST_N * 3), dustSpd = new Float32Array(DUST_N), dustPh = new Float32Array(DUST_N);
+  // const dustBox = () => (camera.userData.halfW || 6) + 1.5;
+  // for (let i = 0; i < DUST_N; i++) {
+    // const hw = dustBox();
+    // dustPos.set([rand(-hw, hw), rand(-2.4, 5.5), rand(-1.8, 3)], i * 3);
+    // dustSpd[i] = rand(0.6, 1.4); dustPh[i] = rand(0, 6.28);
+  // }
+  // const dustGeo = new THREE.BufferGeometry();
+  // dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  // const dustTex = (() => {
+    // const c = document.createElement('canvas'); c.width = c.height = 32;
+    // const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    // gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    // g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+    // return new THREE.CanvasTexture(c);
+  // })();
+  // const dustMat = new THREE.PointsMaterial({ color: 0x9c8b6e, size: 0.15, map: dustTex, transparent: true, opacity: 0.5, depthWrite: false });
+  // const dust = new THREE.Points(dustGeo, dustMat);
+  // dust.frustumCulled = false;
+  // if (DUST_N) scene.add(dust);
+  // function updateDust(dt, t) {
+    // const hw = dustBox(), sp = 3 + wind.strength * 6;
+    // for (let i = 0; i < DUST_N; i++) {
+      // const j = i * 3;
+      // dustPos[j] += wind.dir.x * sp * dustSpd[i] * dt;
+      // dustPos[j + 1] += Math.sin(t * 3 + dustPh[i]) * 0.5 * dt;
+      // dustPos[j + 2] += wind.dir.y * sp * 0.3 * dustSpd[i] * dt;
+      // if (dustPos[j] > hw || dustPos[j + 2] > 3.2) {
+        // dustPos[j] = -hw; dustPos[j + 1] = rand(-2.4, 5.5); dustPos[j + 2] = rand(-1.8, 3);
+      // }
+    // }
+    // dustGeo.attributes.position.needsUpdate = true;
+    // dustMat.opacity = 0.45 + wind.gust * 0.4;
+  // }
+
+  // ===== WINDY WEATHER: END =====
+  // ===== SUNNY WEATHER: START (active) =====
   /* ---------- breeze streaks: soft hand-drawn wind lines, mostly during gusts ---------- */
   const streakTex = (() => {
     const c = document.createElement('canvas'); c.width = 256; c.height = 48;
@@ -1289,6 +1614,7 @@
     streaks.push({ s, life: 0, max: rand(2.4, 3.4), peak: rand(0.16, 0.3) });
   }
 
+  // ===== SUNNY WEATHER: END =====
   const hearts = [];
   function spawnHeart(origin) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: heartTex, transparent: true, depthWrite: false }));
@@ -1303,6 +1629,55 @@
   const ndc = new THREE.Vector2();
   const pointer = { x: 0, y: 0, tx: 0, ty: 0 };
   let yaw = 0, yawTarget = 0, dragging = false, dragMoved = 0, lastX = 0, downX = 0, downY = 0;
+
+  /* ---------- camera sides: FRONT (koala, jar, mailbox, front flowers) and BACK (behind the tree) ----------
+     The camera itself stays put; the whole world turns around its centre (the tree), like before.
+     A gentle drag looks around the current side and springs back to its centre.
+     A hard pull past the side's edge, or a fast flick, swings the world 180° to show the other side.
+     Tweak how sensitive the "hard pull" feels here: */
+  const CAM = {
+    SIDE_LIMIT: 1.1,         // rad: how far a normal drag can turn away from the side's centre (same as before)
+    DRAG_SPEED: 0.009,       // rad of turn per dragged pixel (same as before)
+    RUBBER: 0.3,             // past SIDE_LIMIT the view follows only this much of the pull, so the edge feels stretchy
+    FLIP_PULL: 1.4,          // rad of pull past SIDE_LIMIT that flips straight away (~155 px past the edge, ~280 px from centre)
+    FLIP_VELOCITY: 1.2,      // px / ms: letting go of a drag moving faster than this ...
+    FLIP_MIN_DRAG: 90,       // px:      ... that was at least this long also flips (a flick)
+    FLICK_WINDOW: 120,       // ms of recent movement used to measure the flick speed
+    WHEEL_SPEED: 0.006,      // rad per trackpad unit (two-finger horizontal swipe)
+    WHEEL_FLIP_BURST: 160,   // trackpad units swept within WHEEL_BURST_MS that count as a flick
+    WHEEL_BURST_MS: 140,
+    WHEEL_IDLE_MS: 160,      // a trackpad swipe is over after this long without wheel events
+    FLIP_DURATION: 1.0,      // s: length of the 180° swing (ease-in-out)
+    BACK_ZOOM: 5.0,          // extra camera distance on the back side (front is 12.5+), eased in as the world turns (less on tall phones)
+    BACK_LIFT: 1.0,          // on the back side the camera rises this much ...
+    BACK_LOOK_DROP: 1.4,     // ... and looks this much lower, so the picnic in front of the tree is in frame
+  };
+  let side = 0;                                    // world yaw at the current side's centre: 0 = front, ±π = back (keeps counting, never wraps)
+  let rawOff = 0, dragDx = 0;                      // unclamped pull away from the side centre / signed px dragged in this gesture
+  const flip = { on: false, t: 0, from: 0, to: 0 };
+  const moveLog = [];                              // recent [time, x] samples, for the flick speed
+  const pts = new Map();                           // pointers held on the canvas → clientX (a two-finger pull uses their average)
+  const avgX = () => { let sum = 0; pts.forEach(x => { sum += x; }); return pts.size ? sum / pts.size : lastX; };
+  const sideRubber = o => (Math.abs(o) <= CAM.SIDE_LIMIT ? o : Math.sign(o) * (CAM.SIDE_LIMIT + (Math.abs(o) - CAM.SIDE_LIMIT) * CAM.RUBBER));
+  const sideSign = () => (Math.cos(side) > 0 ? 1 : -1);   // 1 = front, -1 = back
+  let wheelLast = -1e9, wheelMute = false;
+  const wheelLog = [];
+  // swing to the other side; dir = +1 / -1 is the way the user pulled (the world keeps turning that way)
+  function startFlip(dir) {
+    if (flip.on) return;
+    const to = side + (dir || 1) * Math.PI;
+    side = to; rawOff = 0; yawTarget = to;
+    if (dragging) { dragging = false; canvas.classList.remove('dragging'); dragMoved = Infinity; }   // fingers still down are ignored until lifted
+    hint.classList.add('hide');
+    if (reduceMotion) { yaw = to; return; }
+    flip.on = true; flip.t = 0; flip.from = yaw; flip.to = to;
+  }
+  // close-ups (branch, jar) are framed from the front: swing round first if we're behind the tree
+  function goFront() {
+    rawOff = 0;
+    if (sideSign() < 0) startFlip(Math.sign(yaw - side) || 1);
+    else yawTarget = side;
+  }
   let bounce = 0, bounceV = 0, boops = 0;
   const earWiggle = { v: 0 };
 
@@ -1334,26 +1709,67 @@
       hoverBranch = pk && pk.kind === 'branch' ? pk.id : null;
       canvas.style.cursor = zoomId ? 'zoom-out' : pk ? 'pointer' : '';
     }
-    if (dragging && !zoomId && JR.mode === 'idle') {
-      const dx = e.clientX - lastX; lastX = e.clientX;
-      dragMoved += Math.abs(dx);
-      yawTarget = THREE.MathUtils.clamp(yawTarget + dx * 0.009, -1.1, 1.1);
+    if (pts.has(e.pointerId)) pts.set(e.pointerId, e.clientX);
+    if (dragging && pts.has(e.pointerId)) {
+      const x = avgX(), dx = x - lastX; lastX = x;
+      if (!flip.on && !zoomId && JR.mode === 'idle') {
+        dragMoved += Math.abs(dx); dragDx += dx;
+        rawOff += dx * CAM.DRAG_SPEED;
+        yawTarget = side + sideRubber(rawOff);
+        const now = performance.now();
+        moveLog.push([now, x]);
+        while (moveLog.length > 2 && now - moveLog[0][0] > CAM.FLICK_WINDOW) moveLog.shift();
+        if (Math.abs(rawOff) > CAM.SIDE_LIMIT + CAM.FLIP_PULL) startFlip(Math.sign(rawOff));   // hard pull: flip right now
+      }
     }
   });
   canvas.addEventListener('pointerdown', e => {
-    dragging = true; dragMoved = 0; lastX = downX = e.clientX; downY = e.clientY;
-    canvas.classList.add('dragging');
-    canvas.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, e.clientX);
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* pointer already gone */ }
     hint.classList.add('hide');
+    if (pts.size > 1) { lastX = avgX(); dragMoved = Infinity; moveLog.length = 0; return; }   // second finger: a two-finger pull, never a tap
+    dragging = true; dragMoved = 0; dragDx = 0; downX = e.clientX; downY = e.clientY; lastX = e.clientX;
+    rawOff = yawTarget - side;
+    moveLog.length = 0; moveLog.push([performance.now(), lastX]);
+    canvas.classList.add('dragging');
   });
   function endDrag(e) {
+    pts.delete(e.pointerId);
+    if (pts.size) { lastX = avgX(); return; }      // one finger of a two-finger pull lifted: carry on with the other
     if (!dragging) return;
     dragging = false;
     canvas.classList.remove('dragging');
+    // a fast flick (still moving when let go) flips to the other side
+    const now = performance.now(), a = moveLog[0], z = moveLog[moveLog.length - 1];
+    const v = a && z[0] > a[0] && now - z[0] < 80 ? (z[1] - a[1]) / (z[0] - a[0]) : 0;
+    if (!zoomId && JR.mode === 'idle' && Math.abs(v) > CAM.FLIP_VELOCITY && Math.abs(dragDx) > CAM.FLIP_MIN_DRAG) { startFlip(Math.sign(v)); return; }
     if (dragMoved < 6 && Math.hypot(e.clientX - downX, e.clientY - downY) < 8) tapAt(e);
   }
   canvas.addEventListener('pointerup', endDrag);
-  canvas.addEventListener('pointercancel', () => { dragging = false; canvas.classList.remove('dragging'); });
+  canvas.addEventListener('pointercancel', e => {
+    pts.delete(e.pointerId);
+    if (!pts.size) { dragging = false; canvas.classList.remove('dragging'); }
+  });
+  // trackpad: a two-finger horizontal swipe turns the view the same way; a fast or far one flips sides.
+  // Vertical scrolling is left alone so the page still scrolls.
+  canvas.addEventListener('wheel', e => {
+    if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) || zoomId || JR.mode !== 'idle') return;
+    e.preventDefault();                            // also stops the browser's swipe-to-go-back
+    const now = performance.now(), gap = now - wheelLast;
+    wheelLast = now;
+    if (flip.on) { wheelMute = true; return; }
+    if (wheelMute) { if (gap < CAM.WHEEL_IDLE_MS) return; wheelMute = false; }   // swallow the swipe's leftover momentum after a flip
+    if (gap > CAM.WHEEL_IDLE_MS) { rawOff = yawTarget - side; wheelLog.length = 0; }
+    const dx = -e.deltaX * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+    rawOff += dx * CAM.WHEEL_SPEED;
+    yawTarget = side + sideRubber(rawOff);
+    wheelLog.push([now, dx]);
+    while (wheelLog.length && now - wheelLog[0][0] > CAM.WHEEL_BURST_MS) wheelLog.shift();
+    const burst = wheelLog.reduce((sum, w) => sum + w[1], 0);
+    hint.classList.add('hide');
+    if (Math.abs(rawOff) > CAM.SIDE_LIMIT + CAM.FLIP_PULL) startFlip(Math.sign(rawOff));
+    else if (Math.abs(burst) > CAM.WHEEL_FLIP_BURST) startFlip(Math.sign(burst));
+  }, { passive: false });
 
   function tapAt(e) {
     if (zoomId) { closeBranch(); return; }
@@ -1675,7 +2091,7 @@
 
     pop(false); blip(0); hint.classList.add('hide');
     lastFocus = document.activeElement;
-    yawTarget = 0; hoverBranch = null; pcHover = false;
+    goFront(); hoverBranch = null; pcHover = false;
     zoomId = id; zoomGoal = 1; brShown = false; brClosing = false;
     hero.classList.add('zoomed');
     const origin = world.localToWorld(zoomFocus.clone());
@@ -1784,7 +2200,7 @@
     JR.mode = 'zoom'; JR.goal = 1; JR.shakeT = reduceMotion ? JR.shakeDur : 0;
     JR.last = document.activeElement;
     pop(false); blip(0); hint.classList.add('hide');
-    yawTarget = 0; jarHover = false; hoverBranch = null; pcHover = false;
+    goFront(); jarHover = false; hoverBranch = null; pcHover = false;
     canvas.style.cursor = '';
   }
   // called from the loop once the camera is close enough
@@ -2432,7 +2848,7 @@
       if (DBG && DBG.freeze) return;
       dt *= SPEED;
       const talking = performance.now() - pokedAt < 3500;  // just clicked: stop and wave back for a moment
-      const busy = talking || zoomId || JR.mode !== 'idle' || (postcardUI && !pcEl.hidden) || dragging;
+      const busy = talking || zoomId || JR.mode !== 'idle' || (postcardUI && !pcEl.hidden) || dragging || flip.on;
       if (state === 'DEFAULT') {
         if (!busy && !reduceMotion) homeLeft -= dt;
         if (homeLeft <= 0) {
@@ -2441,7 +2857,7 @@
         }
       } else if (cur.pausable && talking) {
         // someone clicked the koala: stop, turn to them and wave, then carry on
-        pose.walkGoal = 0; pose.yawGoal = 0;
+        pose.walkGoal = 0; pose.yawGoal = sideSign() > 0 ? 0 : Math.PI;
       } else if (cur.update(dt)) {
         si++;
         if (si < steps.length) cur = steps[si](); else goHome();
@@ -2504,6 +2920,7 @@
   const clock = new THREE.Clock();
   let first = true, frameNo = 0;
   const lastHeadRot = new THREE.Euler();
+  let lastShadowYaw = 0;
   const tmp = new THREE.Vector3();
   const camPos = new THREE.Vector3(), camLook = new THREE.Vector3(), zPos = new THREE.Vector3(), zLook = new THREE.Vector3();
   const jarPos = new THREE.Vector3(), jarLook = new THREE.Vector3();
@@ -2519,10 +2936,18 @@
     pointer.x += (pointer.tx - pointer.x) * Math.min(1, dt * 5);
     pointer.y += (pointer.ty - pointer.y) * Math.min(1, dt * 5);
 
-    // drag-yaw with spring back to centre
-    if (!dragging) yawTarget *= Math.pow(0.35, dt);
-    yaw += (yawTarget - yaw) * Math.min(1, dt * 8);
+    // camera side: the 180° swing between front and back, otherwise drag-yaw with spring back to the side's centre
+    if (flip.on) {
+      flip.t += dt / CAM.FLIP_DURATION;
+      const fk = Math.min(1, flip.t);
+      yaw = flip.from + (flip.to - flip.from) * easeIO(fk);
+      if (fk >= 1) { flip.on = false; yaw = yawTarget = flip.to; }
+    } else {
+      if (!dragging && performance.now() - wheelLast > CAM.WHEEL_IDLE_MS) yawTarget = side + (yawTarget - side) * Math.pow(0.35, dt);
+      yaw += (yawTarget - yaw) * Math.min(1, dt * 8);
+    }
     world.rotation.y = yaw;
+    const sk = sideSign();                         // from behind, "pointer to the left" is the koala's other side
 
     // bounce spring
     bounceV += (-130 * bounce - 7 * bounceV) * dt;
@@ -2539,12 +2964,12 @@
     head.position.y = 1.5 + br * 0.018;
 
     // head looks at pointer
-    const ry = (THREE.MathUtils.clamp(pointer.x * 0.55, -0.6, 0.6) - yaw * 0.25) * walkK;
+    const ry = (THREE.MathUtils.clamp(pointer.x * 0.55, -0.6, 0.6) * sk - (yaw - side) * 0.25) * walkK;
     const rx = THREE.MathUtils.clamp(pointer.y * 0.3, -0.3, 0.3) * walkK;
     head.rotation.y += (ry - head.rotation.y) * Math.min(1, dt * 6);
     head.rotation.x += (rx - head.rotation.x) * Math.min(1, dt * 6);
     head.rotation.z = Math.sin(t * 0.8) * 0.02 - pointer.x * 0.05;
-    body.rotation.y += (pointer.x * 0.12 * walkK - body.rotation.y) * Math.min(1, dt * 4);
+    body.rotation.y += (pointer.x * 0.12 * sk * walkK - body.rotation.y) * Math.min(1, dt * 4);
     KB.apply(b);
 
     // ears
@@ -2602,7 +3027,12 @@
         // drift with the wind: gusts push sideways and hold leaves up a little longer
         const p = f.m.position, ws = windAt(p.x, t), hw = (camera.userData.halfW || 6) + 1.2;
         p.y -= f.vy * (1 - ws * 0.35) * dt;
+        // ===== WINDY WEATHER: START (turned off, kept for later) =====
+        // p.x += (Math.sin(t * f.sway + f.ph) * 0.35 + wind.dir.x * (0.3 + ws * (f.gust ? 2.6 : 1.9))) * dt;
+        // ===== WINDY WEATHER: END =====
+        // ===== SUNNY WEATHER: START (active) =====
         p.x += (Math.sin(t * f.sway + f.ph) * 0.35 + wind.dir.x * (0.12 + ws * (f.gust ? 1.3 : 0.85))) * dt;
+        // ===== SUNNY WEATHER: END =====
         p.z += (wind.dir.y * ws * 0.3 + Math.cos(t * f.sway * 0.7 + f.ph) * 0.08) * dt;
         p.z = Math.max(-2, Math.min(3, p.z));
         const out = p.y < -2.4 || p.x > hw;
@@ -2613,6 +3043,24 @@
       const spinK = f.burst ? 1 : 1 + windAt(f.m.position.x, t) * 0.8;
       f.m.rotation.x += f.spin.x * dt * spinK; f.m.rotation.y += f.spin.y * dt * spinK; f.m.rotation.z += f.spin.z * dt * spinK;
     }
+    // ===== WINDY WEATHER: START (turned off, kept for later) =====
+    // // severe wind: leaves are ripped from the crown all the time, in bursts during gusts
+    // if (!reduceMotion && gustLeaves < 20 && Math.random() < dt * (0.8 + wind.gust * 4)) tearLeaf();
+
+    // // wind streaks: always some in the air, a rush of them when a gust slams through
+    // if (!reduceMotion && streaks.length < 18 && Math.random() < dt * (3 + wind.gust * 5)) spawnStreak();
+    // for (let i = streaks.length - 1; i >= 0; i--) {
+      // const st = streaks[i];
+      // st.life += dt;
+      // const k = st.life / st.max;
+      // st.s.position.x += wind.dir.x * (2.5 + wind.strength * 3.5) * dt;
+      // st.s.position.y += Math.sin(st.life * 2.1) * 0.06 * dt;
+      // st.s.material.opacity = Math.sin(Math.PI * Math.min(1, k)) * st.peak;
+      // if (k >= 1) { scene.remove(st.s); st.s.material.dispose(); streaks.splice(i, 1); }
+    // }
+    // if (DUST_N) updateDust(dt, t);
+    // ===== WINDY WEATHER: END =====
+    // ===== SUNNY WEATHER: START (active) =====
     if (!reduceMotion && gustLeaves < 6 && Math.random() < dt * wind.gust * wind.gust * 0.9) tearLeaf();
 
     // breeze streaks: rare in calm air, a few more when a gust rolls through
@@ -2626,6 +3074,7 @@
       st.s.material.opacity = Math.sin(Math.PI * Math.min(1, k)) * st.peak;
       if (k >= 1) { scene.remove(st.s); st.s.material.dispose(); streaks.splice(i, 1); }
     }
+    // ===== SUNNY WEATHER: END =====
 
     // hearts
     for (let i = hearts.length - 1; i >= 0; i--) {
@@ -2638,9 +3087,10 @@
     }
 
     // camera: gentle drift + scroll parallax, blended with the branch close-up
-    const d = camera.userData.dist;
-    camPos.set(camTarget.x + pointer.x * 0.35, camTarget.y + 0.7 - pointer.y * 0.2 - scroll * 1.2, d);
-    camLook.copy(camTarget); camLook.y -= scroll * 0.6;
+    const backK = (1 - Math.cos(yaw)) / 2;                                    // 0 on the front, 1 on the back, eased through the swing
+    const d = camera.userData.dist + CAM.BACK_ZOOM * Math.min(1, camera.aspect) * backK;                   // a bit further back behind the tree
+    camPos.set(camTarget.x + pointer.x * 0.35, camTarget.y + 0.7 - pointer.y * 0.2 - scroll * 1.2 + CAM.BACK_LIFT * backK, d);
+    camLook.copy(camTarget); camLook.y -= scroll * 0.6 + CAM.BACK_LOOK_DROP * backK;
     if (zoomId && zoomP > 0) {
       const e = easeIO(zoomP);
       const F = world.localToWorld(tmp.copy(zoomFocus));
@@ -2678,7 +3128,9 @@
     const headTurning = Math.abs(hr.x - lastHeadRot.x) + Math.abs(hr.y - lastHeadRot.y) + Math.abs(hr.z - lastHeadRot.z) > 0.002;
     lastHeadRot.copy(hr);
     const koalaMoving = KB.moving() || Math.abs(bounce) > 0.002 || waveAmt > 0.01 || headTurning;
-    renderer.shadowMap.needsUpdate = (frameNo++ & 1) === 0 || koalaMoving;
+    const worldTurning = Math.abs(yaw - lastShadowYaw) > 1e-4;
+    lastShadowYaw = yaw;
+    renderer.shadowMap.needsUpdate = (frameNo++ & 1) === 0 || koalaMoving || worldTurning;
     renderer.render(scene, camera);
     placeBubble();
 

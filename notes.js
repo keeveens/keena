@@ -7,14 +7,14 @@ window.KOALA_NOTES = {
 
   // Shown (the same one every time) when the koala is clicked. `image` is optional: use null for text only.
   message: {
-    text: 'K said that he missed your cute smile, Could you perhaps send him a photo? He would really be very happy!',
-    image: 'img/sadface.jpeg',
+    text: 'K said he\’s hoping that today will not be as hot as last week, but he said as long as he can stare at your cute face, he\’s ready to fight the world. Oh he also mentioned some cheeseburgers after he said that…Keena loves burgers!',
+    image: 'img/cantik.jpeg',
     imageAlt: 'Geeze',
   },
   // Bubble the koala shows when someone arrives. It disappears `seconds` after they first entered.
   // Use text: '' to turn it off.
   greeting: {
-    text: 'Lucky Thursday? I Heard That You Are on A Day Off Today…Well I Hope You\’ll Enjoy This Short Break Before Being Back on Duty Again, Doctor.',
+    text: 'Freaky Friday? Weird Dreams, Unexpected Plans… I Hope Yours Will be Not-So Freaky',
     seconds: 15,
   },
   bubbleColor: '#e6d3a8',   // fill colour of the speech bubble (text stays dark, so keep it light)
@@ -23,7 +23,7 @@ window.KOALA_NOTES = {
   // Background song. Drop your file into the /audio folder and point `src` at it.
   // Browsers only allow sound after the visitor's first click/tap, so it starts then.
   music: {
-    src: 'audio/song.mp3',   // '' (empty) = no music
+    src: 'audio/song2.mp3',   // '' (empty) = no music
     title: 'Japanese Denim -  Daniel Caesar',               // optional, shown as a tooltip on the speaker button
     volume: 0.5,            // 0 – 1
     loop: true,
@@ -35,11 +35,11 @@ window.KOALA_NOTES = {
   // Use {name} for the koala's name. Leave a branch out to show a friendly default.
   branches: {
     top:       { title: 'BRANCHED',           text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image : null },
-    rightHigh: { title: 'Poem Branch!',          text: 'I\’m not sure my heart belongs to me anymore, not when it\’s this full of you. It reaches for you in corners of the world no one else has been, somewhere between what\’s real and what I can only imagine. Past all reason, it moves through quiet dreams and borrowed time, saying your name in a language only longing understands.', image: null },
-    rightMid:  { title: 'Reminder!',          text: 'Dont Forget to send me the 10 photos okayy?! Im so invested i could drown myself in those pictures rn.', image: "img/photokev.jpeg" },
-    upperLeft: { title: 'BRANCHED!',     text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    leftTall:  { title: 'Loom Bloom',      text: 'Keena told me that she\’ve been planting our favorite flowers lately, she even waters them since days ago! I already told her that i like the flowers blooming around her tree, what about you?', image: null },
-    leftLow:   { title: 'BRANCHED',         text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    rightHigh: { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    rightMid:  { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    upperLeft: { title: 'Are You Even Real?',     text: 'I used to believe poetry was written in books, until your smile turned every ordinary moment into a beautiful verse of exceptional presence. I Love You!', image: null },
+    leftTall:  { title: 'BRANCHED',      text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    leftLow:   { title: 'Seed Request!',         text: 'Keena asked me earlier about flowers.. She wants to plant more of your favorite flowers, could you tell me what are those flowers of your preferences? She\’d be happy to plant it!', image: null },
     lowBranch: { title: 'The napping branch', text: 'This sturdy branch holds Keena for up to twenty hours of sleep a day. It has never once complained.', image: null },
   },
 
@@ -98,16 +98,15 @@ window.KOALA_NOTES = {
     },
 
     // Front of the card: the picture, and the caption used on both the popup and the 3D card.
-    front: { image: 'img/nabii.jpeg', alt: 'Keena the koala napping in a gum tree', caption: 'Floppy Flip Me!' },
+    front: { image: 'img/sketch.jpeg', alt: 'Keena the koala napping in a gum tree', caption: 'I Sketched Your Cuteness!' },
     readHint: 'click to read →',   // small line on the 3D card
 
     // Back of the card.
-    title: 'The Not-So-Innocent Woman!',
+    title: 'Sketched They Way Out Of My Heart Too!',
     body: [
-      "You know i think fate put me in a surprisingly weird way, so when you told me about your third account last night, and i typed the username, the first thing that was on my head is im really shocked and i just cant put off a smile from my face. Even tho maybe you did it unintentionally to put that username ofc.",
-      "So theres a reason why i really love to rewatch nevertheless, because i really like the concept and the way they explain the semiotics of a Butterfly. I even researched about the anatomy of it, and researches about that too. Funfact! They remember being caterpillars, and i think it is quite fascinating, and when you think of it, it is really related to the Drama.",
-      "나비 (Na-bi) is the word for it in Korean, soo the way you separate the dot between your username is reminding me of that K-Drama HAHAHAHAHA.  well ofc i dont wanna manifest the wild actions of songkang in that drama like you tease me last night! but i really liked the ending of them being together and im rooting just for the ending…",
-      "ps. if theres a scene that i could recreate with you from that drama, i\’d say it\’s the candy scene (you can search it up on tiktok in case you forgot about it)."
+      "Dostoevsky wrote that beauty will save the world, though he never meant the cold, symmetrical beauty of marble statues. He meant this the living beauty of a soul that refuses to be narrowed by fear or indifference. It is a heavy admiration, yesss indeed, because it demands everything of me. It asks me to be better, braver, and more truthful of the things in me.",
+      "And yet, I would not trade that weight for all the easy comfort in the world.",
+      "Sorry if the drawing is not good enough..Also I have a question for you, what would you do if everyone in this world saw you the way that I see you right now?",
     ],
     
     links: [
