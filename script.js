@@ -283,6 +283,13 @@
   const JAR_POS = new THREE.Vector3(-2.15, -2.5, 0.95), JAR_SCALE = 1.4;
   // picnic on side 2: carpet centre, turn, design size (w × d) and how much it is scaled up (size). It lies just past the koala lane behind the tree, left of its hiding spot; the basket keeps clear of every walk.
   const PICNIC = { x: -1.0, z: -5.85, rot: Math.PI + 0.1, w: 3.0, d: 2.2, size: 1.5 };   // size 1.5: a 4.5 × 3.3 carpet the koala can sit on comfortably
+  // wooden heart box on side 2 (its far left as seen from there): centre, turn (its front faces the picnic) and footprint w × d
+  const HBOX = { x: 4.3, z: -5.2, rot: -Math.PI / 2, w: 2.3, d: 1.85 };
+  const boxGap = (x, z) => {                       // how far (x, z) is outside the box footprint
+    const dx = x - HBOX.x, dz = z - HBOX.z, c = Math.cos(HBOX.rot), sn = Math.sin(HBOX.rot);
+    const lx = Math.abs(dx * c - dz * sn) - HBOX.w / 2, lz = Math.abs(dx * sn + dz * c) - HBOX.d / 2;
+    return lx > 0 || lz > 0 ? Math.hypot(Math.max(lx, 0), Math.max(lz, 0)) : Math.max(lx, lz);
+  };
   // how far (x, z) is outside the carpet (0 or less = on it)
   const picnicGap = (x, z) => {
     const dx = x - PICNIC.x, dz = z - PICNIC.z, c = Math.cos(PICNIC.rot), sn = Math.sin(PICNIC.rot);
@@ -301,12 +308,14 @@
     if (Math.hypot(x + 4.25, z - 1.75) < 1.15) continue;   // the giant celosia grows here
     const pg = picnicGap(x, z);
     if (pg < 0.3) continue;                                // no grass through the picnic carpet
+    const bg = boxGap(x, z);
+    if (bg < 0.35) continue;                               // nor through the wooden box
     const n = 3 + (Math.random() * 3 | 0);
     for (let k = 0; k < n; k++) {
       const bk = grassBuckets[Math.random() * grassMats.length | 0];
       dummy.position.set(x, -2.5, z);
       dummy.rotation.set(rand(-0.35, 0.35), 0, rand(-0.4, 0.4));
-      dummy.scale.set(1, rand(0.35, 1.1) * (r > 3.8 ? 1.2 : 0.8) * (pg < 1.6 ? 0.5 : 1), 1);   // taller toward the outside, short round the picnic so it stays in view
+      dummy.scale.set(1, rand(0.35, 1.1) * (r > 3.8 ? 1.2 : 0.8) * (pg < 1.6 || bg < 1.6 ? 0.5 : 1), 1);   // taller toward the outside, short round the picnic and the box so they stay in view
       dummy.updateMatrix();
       const g = grassGeo.clone().applyMatrix4(dummy.matrix);
       const p = g.attributes.position.array, nr = g.attributes.normal.array, ix = g.index.array;
@@ -763,6 +772,7 @@
     && !(Math.abs(x - JAR_POS.x) < 0.7 && z > JAR_POS.z && z < JAR_POS.z + 1.9)        // clear view of the jar
     && KEEP_OUT.every(([kx, kz, r]) => Math.hypot(x - kx, z - kz) > r)
     && picnicGap(x, z) > 0.7                                                           // not on (or right in front of) the picnic carpet
+    && boxGap(x, z) > 0.5                                                              // nor round the wooden box
     && flowerSpots.every(f => Math.hypot(x - f.x, z - f.z) > 0.27);
   const flowerBatch = floraBatch();
   function plantFlower(kind, colours, x, z) {
@@ -940,7 +950,8 @@
     })();
     const wicker = pMat(0xffffff, 0.95, { map: wickerTex, side: THREE.DoubleSide });
     const wickerRim = pMat(0x9b6a38, 0.9);
-    const basket = new THREE.Group(); basket.position.set(0.62, 0.02, -0.4); basket.rotation.y = -0.35; picnic.add(basket);
+    // layout: the koala sits on the left two-thirds of the carpet (its seat: KB SEAT), the food stays in a column on the right
+    const basket = new THREE.Group(); basket.position.set(1.0, 0.02, -0.6); basket.rotation.y = -0.35; picnic.add(basket);
     const BW = 0.42, BD = 0.66, BH = 0.36;                                   // half-width, depth ratio, height
     pAdd(new THREE.CylinderGeometry(BW, BW * 0.85, BH, 32, 1, true).scale(1, 1, BD), wicker, 0, BH / 2, 0, basket);
     pAdd(new THREE.CircleGeometry(BW * 0.85, 32).rotateX(-Math.PI / 2).scale(1, 1, BD), wickerRim, 0, 0.005, 0, basket);
@@ -961,25 +972,24 @@
     grapes(basket, -0.26, BH + 0.05, 0.1, 1.05);
     koalaCookie(basket, 0.27, BH - 0.01, 0.1, -0.5);
     koalaCookie(basket, 0.2, BH - 0.0, 0.15, -0.7);
-    contact(0.62, -0.4, 1.15, 0.85, -0.35);
+    contact(1.0, -0.6, 1.15, 0.85, -0.35);
 
     // plate of koala cookies in front
-    const plate = new THREE.Group(); plate.position.set(-0.42, 0.02, 0.28); picnic.add(plate);
+    const plate = new THREE.Group(); plate.position.set(0.97, 0.02, 0.43); picnic.add(plate);
     pAdd(new THREE.CylinderGeometry(0.3, 0.24, 0.03, 36), pMat(0xf8f4ea, 0.35), 0, 0.015, 0, plate);
     const plateRim = pAdd(new THREE.TorusGeometry(0.29, 0.012, 6, 40), pMat(0x8fb7d6, 0.4), 0, 0.03, 0, plate);
     plateRim.rotation.x = Math.PI / 2;
     [[-0.1, -0.08], [0.09, -0.1], [0, 0.06], [-0.14, 0.1], [0.14, 0.08]].forEach(([x, z]) => koalaCookie(plate, x, 0.031, z));
     koalaCookie(plate, 0.0, 0.06, -0.03, 0.12);                              // one stacked on top
-    contact(-0.42, 0.28, 0.8, 0.8);
+    contact(0.97, 0.43, 0.8, 0.8);
 
-    // loose fruit spilling out next to the basket, and a sprig of eucalyptus (the koala's favourite)
-    apple(picnic, 0.05, 0.02, 0.0);
-    orange(picnic, 0.18, 0.02, 0.18);
-    banana(picnic, 0.75, 0.02, 0.25, -0.5);
-    [[0.38, 0.32], [0.44, 0.4], [0.33, 0.43]].forEach(([x, z]) => strawberry(picnic, x, z));
-    contact(0.15, 0.12, 0.5, 0.5);
+    // loose fruit beside the plate, and a sprig of eucalyptus (the koala's favourite)
+    apple(picnic, 1.37, 0.02, 0.13);
+    orange(picnic, 1.33, 0.02, 0.83);
+    [[0.67, 0.9], [0.75, 0.97], [0.61, 0.99]].forEach(([x, z]) => strawberry(picnic, x, z));
+    contact(1.37, 0.13, 0.3, 0.3); contact(1.33, 0.83, 0.3, 0.3);
     {
-      const sprig = new THREE.Group(); sprig.position.set(-0.95, 0.03, 0.3); sprig.rotation.y = -0.4; picnic.add(sprig);   // front-left corner, away from the koala hiding spot
+      const sprig = new THREE.Group(); sprig.position.set(1.0, 0.03, -0.07); sprig.rotation.y = 0.08; picnic.add(sprig);   // between the basket and the plate
       const stem = pMat(0x8a6a4a), leafM = pMat(0x7aa58f, 0.7), leafG = new THREE.SphereGeometry(1, 10, 6).scale(0.045, 0.01, 0.1);
       for (let s = 0; s < 3; s++) {
         const off = (s - 1) * 0.06, ang = (s - 1) * 0.25;
@@ -1162,7 +1172,7 @@
   const legR = makeLeg(new THREE.Vector3(0.78, -0.72, 0.3), new THREE.Vector3(0.82, -0.95, 0.5), [0.48, 0.62, 0.46], -0.3, new THREE.Vector3(0.78, -1.58, 1.0));
   // arms (pivot at the shoulder so the left one can wave and both can swing while walking)
   const armL = new THREE.Group(); armL.position.set(-0.95, 0.5, 0.4); body.add(armL);
-  blob(M.paw, 0.24, 0.26, 0.24, -0.27, 0.42, 0.15, armL);
+  const pawL = blob(M.paw, 0.24, 0.26, 0.24, -0.27, 0.42, 0.15, armL);   // raised: its resting / waving pose
   const armR = new THREE.Group(); armR.position.set(0.95, 0.5, 0.4); body.add(armR);
   blob(M.paw, 0.25, 0.27, 0.24, 0.35, -0.9, -0.25, armR);
 
@@ -1230,9 +1240,40 @@
     });
     s.position.copy(wrist);
     s.quaternion.setFromUnitVectors(UP, dir.normalize());
+    return s;
   }
-  sleeve(armL, new THREE.Vector3(0.08, -0.16, -0.1), new THREE.Vector3(-0.22, 0.3, 0.1));
-  sleeve(armR, new THREE.Vector3(-0.17, -0.27, -0.12), new THREE.Vector3(0.29, -0.76, -0.23));
+  const ARM_R = { shoulder: new THREE.Vector3(-0.17, -0.27, -0.12), wrist: new THREE.Vector3(0.29, -0.76, -0.23), paw: new THREE.Vector3(0.35, -0.9, -0.25) };
+  sleeve(armR, ARM_R.shoulder, ARM_R.wrist);
+  // The left arm is built raised (paw up by the face) for sitting and waving, the right one hangs.
+  // Standing, the left arm reshapes into an exact mirror of the right one (shapeArmL), so both
+  // hang at the same length and height. The sleeve has the right arm's length; when raised, its
+  // extra length just sits deeper inside the torso (the visible part is unchanged).
+  const sleeveL = sleeve(armL, ARM_R.shoulder.clone().multiply(new THREE.Vector3(-1, 1, 1)), ARM_R.wrist.clone().multiply(new THREE.Vector3(-1, 1, 1)));
+  const shapeArmL = (() => {
+    const mir = v => new THREE.Vector3(-v.x, v.y, v.z);
+    const len = ARM_R.shoulder.distanceTo(ARM_R.wrist);
+    const pose = (wrist, dirToShoulder, paw) => {               // sleeve frame (wrist, rotation) + paw offset in that frame
+      const q = new THREE.Quaternion().setFromUnitVectors(UP, dirToShoulder.clone().normalize());
+      return { q, shoulder: wrist.clone().addScaledVector(dirToShoulder.clone().normalize(), len),
+        pawLocal: paw.clone().sub(wrist).applyQuaternion(q.clone().invert()) };
+    };
+    const upWrist = new THREE.Vector3(-0.22, 0.3, 0.1);
+    const UPA = pose(upWrist, new THREE.Vector3(0.08, -0.16, -0.1).sub(upWrist), pawL.position.clone());
+    const DNA = pose(mir(ARM_R.wrist), mir(ARM_R.shoulder).sub(mir(ARM_R.wrist)), mir(ARM_R.paw));
+    const upSize = pawL.scale.clone(), dnSize = new THREE.Vector3(0.25, 0.27, 0.24);   // the right paw's size
+    const q = new THREE.Quaternion(), sh = new THREE.Vector3(), off = new THREE.Vector3();
+    return m => {                                              // m: 0 raised ... 1 hanging like the right arm
+      m = Math.min(1, Math.max(0, m));
+      q.copy(UPA.q).slerp(DNA.q, m);
+      sh.lerpVectors(UPA.shoulder, DNA.shoulder, m);
+      sleeveL.quaternion.copy(q);
+      sleeveL.position.copy(sh).addScaledVector(off.set(0, 1, 0).applyQuaternion(q), -len);   // wrist = shoulder - axis * length
+      pawL.position.copy(sleeveL.position).add(off.lerpVectors(UPA.pawLocal, DNA.pawLocal, m).applyQuaternion(q));
+      pawL.scale.lerpVectors(upSize, dnSize, m);
+      sleeveL.scale.set(1, 1, 1);
+    };
+  })();
+  shapeArmL(0);
 
   // the print: its own patch of cloth just above the knit, so the stripes always pass behind it
   if (window.SWEATER_PRINT) {
@@ -1688,7 +1729,7 @@
   }
   let allHit = null, hoverBranch = null;
   function pickAt(clientX, clientY) {
-    allHit = allHit || pcHit.concat(jarHit, branchHit, meshesForRay);
+    allHit = allHit || pcHit.concat(jarHit, branchHit, boxHit, meshesForRay);
     const r = canvas.getBoundingClientRect();
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
@@ -1696,6 +1737,7 @@
     if (!h) return null;
     const o = h.object;
     if (o.userData.branchId) return { kind: 'branch', id: o.userData.branchId, hit: h };
+    if (o.userData.heartBox) return { kind: 'box', hit: h };
     if (o.userData.mailbox) return { kind: 'pc', hit: h };
     if (o.userData.jar) return { kind: 'jar', hit: h };
     return { kind: 'koala', hit: h };
@@ -1707,7 +1749,8 @@
       pcHover = !!pk && pk.kind === 'pc';
       jarHover = !!pk && pk.kind === 'jar';
       hoverBranch = pk && pk.kind === 'branch' ? pk.id : null;
-      canvas.style.cursor = zoomId ? 'zoom-out' : pk ? 'pointer' : '';
+      HeartBox.setHover(!!pk && pk.kind === 'box');
+      canvas.style.cursor = zoomId ? 'zoom-out' : pk ? (pk.kind === 'box' && !HeartBox.clickable() ? '' : 'pointer') : '';
     }
     if (pts.has(e.pointerId)) pts.set(e.pointerId, e.clientX);
     if (dragging && pts.has(e.pointerId)) {
@@ -1776,6 +1819,7 @@
     if (JR.mode !== 'idle') return;
     const pk = pickAt(e.clientX, e.clientY);
     if (!pk) return;
+    if (pk.kind === 'box') { HeartBox.click(); return; }
     if (pk.kind === 'pc') { openPostcardFx(); return; }
     if (pk.kind === 'jar') { openJar(); return; }
     if (pk.kind === 'branch') { openBranch(pk.id); return; }
@@ -2665,6 +2709,421 @@
   }, { threshold: 0.2 });
   document.querySelectorAll('.card').forEach(c => io.observe(c));
 
+  /* ---------- side 2: wooden box holding a porcelain heart ----------
+     Click it (from side 2) and the koala walks over, opens it, lifts the heart out, carries it to the
+     middle and throws it at you piece by piece (8 pieces), then closes the box with a fresh heart inside.
+     The heart is built as 8 pie slices of one height field, so before throwing it looks seamless. */
+  const boxHit = [];
+  const HeartBox = (() => {
+    const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+    const BW = HBOX.w, BD = HBOX.d, BH = 0.85, WT = 0.08;      // outer width (x), depth (z), wall height, wall thickness
+    const STAND_OFF = 1.3;                                         // koala origin this far in front of the box when it reaches in
+    const HOLD_Z = 1.45;                                            // heart centre this far in front of the koala origin when carried
+
+    // --- materials ---
+    function woodTexture(rows) {
+      const c = document.createElement('canvas'); c.width = c.height = 256;
+      const g = c.getContext('2d'), ph = 256 / rows;
+      for (let r = 0; r < rows; r++) {
+        g.fillStyle = `hsl(${rand(23, 29)}, 50%, ${rand(32, 40)}%)`; g.fillRect(0, r * ph, 256, ph);
+        for (let k = 0; k < 14; k++) {                               // grain
+          g.strokeStyle = `rgba(60,30,12,${rand(0.08, 0.22)})`; g.lineWidth = rand(0.6, 1.6);
+          const y = r * ph + rand(3, ph - 3); g.beginPath(); g.moveTo(0, y);
+          for (let x = 0; x <= 256; x += 32) g.lineTo(x, y + Math.sin(x * 0.03 + k) * rand(0.5, 2));
+          g.stroke();
+        }
+        g.fillStyle = 'rgba(38,18,6,0.6)'; g.fillRect(0, r * ph, 256, 3);           // gap between planks
+        g.fillStyle = 'rgba(255,215,160,0.14)'; g.fillRect(0, r * ph + 3, 256, 1.5);
+      }
+      const t = new THREE.CanvasTexture(c); t.anisotropy = 4; return t;
+    }
+    const wood = new THREE.MeshStandardMaterial({ map: woodTexture(5), roughness: 0.85 });
+    const woodLid = new THREE.MeshStandardMaterial({ map: woodTexture(7), roughness: 0.8, side: THREE.DoubleSide });
+    const iron = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, roughness: 0.5, metalness: 0.4 });
+    const brass = new THREE.MeshStandardMaterial({ color: 0xd4a646, roughness: 0.32, metalness: 0.8 });
+    const velvet = new THREE.MeshStandardMaterial({ color: 0x9e3438, roughness: 1 });
+    const add = (geo, mat, x, y, z, parent) => {
+      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+    };
+
+    // --- the box (local +z = its front, which faces the picnic) ---
+    const box = new THREE.Group(); box.position.set(HBOX.x, -2.5, HBOX.z); box.rotation.y = HBOX.rot; world.add(box);
+    const inner = new THREE.Group(); box.add(inner);                 // rattles and wobbles; the box itself stays put
+    const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+    add(B(BW, WT, BD), wood, 0, WT / 2, 0, inner);                                  // bottom
+    for (const s of [1, -1]) {
+      add(B(BW, BH, WT), wood, 0, BH / 2, s * (BD / 2 - WT / 2), inner);             // front / back
+      add(B(WT, BH, BD - 2 * WT), wood, s * (BW / 2 - WT / 2), BH / 2, 0, inner);    // ends
+      for (const t of [1, -1]) add(B(0.14, BH + 0.02, 0.14), iron, s * (BW / 2 - 0.05), BH / 2, t * (BD / 2 - 0.05), inner);   // corner fittings
+      for (const x of [-0.6, 0.6]) add(B(0.12, BH, 0.03), iron, x, BH / 2, s * (BD / 2 + 0.012), inner);                        // straps
+      for (const y of [0.05, BH - 0.04]) {
+        add(B(BW + 0.02, 0.07, 0.03), iron, 0, y, s * (BD / 2 + 0.012), inner);                                                  // rim bands
+        add(B(0.03, 0.07, BD + 0.02), iron, s * (BW / 2 + 0.012), y, 0, inner);
+      }
+    }
+    add(B(BW - 2 * WT, 0.12, BD - 2 * WT), velvet, 0, WT + 0.06, 0, inner);         // velvet bed
+    add(B(0.24, 0.16, 0.03), brass, 0, BH - 0.15, BD / 2 + 0.028, inner);            // clasp plate
+    const loop = add(new THREE.TorusGeometry(0.05, 0.016, 6, 14), brass, 0, BH - 0.2, BD / 2 + 0.05, inner); loop.rotation.y = Math.PI / 2;
+    // domed lid on a hinge along the top of the back wall
+    const lid = new THREE.Group(); lid.position.set(0, BH, -BD / 2); inner.add(lid);
+    const dome = (r, len) => new THREE.CylinderGeometry(r, r, len, 28, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, 0, BD / 2);
+    add(dome(BD / 2, BW), woodLid, 0, 0, 0, lid);
+    for (const x of [-0.6, 0.6, -BW / 2 + 0.05, BW / 2 - 0.05]) add(new THREE.CylinderGeometry(BD / 2 + 0.02, BD / 2 + 0.02, 0.1, 28, 1, true, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, 0, BD / 2), iron, x, 0, 0, lid);
+    add(B(BW + 0.02, 0.06, 0.04), iron, 0, 0.03, BD, lid);                           // front edge band
+    add(B(0.2, 0.24, 0.035), brass, 0, -0.07, BD + 0.03, lid);                      // hasp hanging over the clasp
+    // click target (invisible, a little bigger than the box)
+    const hit = new THREE.Mesh(B(BW + 0.2, BH + BD / 2 + 0.25, BD + 0.2), hitMat);
+    hit.position.y = (BH + BD / 2 + 0.25) / 2; hit.userData.heartBox = true; box.add(hit); boxHit.push(hit);
+
+    // --- the heart: 8 interlocking pie slices ---
+    const HS = 1.85 / 32;                                            // classic heart curve, 1.85 wide (about half the koala's height)
+    const K = 12, J = 8 * K;                                         // outline points per slice, all round
+    const FR = [0, 0.2, 0.38, 0.53, 0.66, 0.76, 0.84, 0.9, 0.945, 0.975, 0.993, 1], NR = FR.length - 1;
+    const EDGE = 0.055, PUFF = 0.34;                                 // thin rounded rim, puffed centre (0.8 thick)
+    const hgt = f => EDGE + PUFF * Math.sqrt(Math.max(0, 1 - f * f));
+    const OL = [];
+    for (let j = 0; j < J; j++) {
+      const t = j / J * Math.PI * 2;
+      OL.push(new THREE.Vector2(16 * Math.sin(t) ** 3 * HS, (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * HS));
+    }
+    const cy = (Math.max(...OL.map(o => o.y)) + Math.min(...OL.map(o => o.y))) / 2;
+    OL.forEach(o => { o.y -= cy; });                                 // centre the heart on its origin
+    const CTR = new THREE.Vector2(0, 0.5 * HS - cy);                 // pie centre (every slice meets here)
+    const oAt = j => OL[((j % J) + J) % J];
+    const ptAt = (f, j) => { const o = oAt(j); return V3(CTR.x + f * (o.x - CTR.x), CTR.y + f * (o.y - CTR.y), hgt(f)); };
+    // smooth normals over the whole front surface (so slices share them along their cuts: no seams)
+    const NF = []; for (let i = 0; i <= NR; i++) { NF.push([]); for (let j = 0; j < J; j++) NF[i].push(V3()); }
+    const e1 = V3(), e2 = V3(), cr = V3();
+    for (let i = 0; i < NR; i++) for (let j = 0; j < J; j++) {
+      const a = ptAt(FR[i], j), b = ptAt(FR[i], j + 1), c = ptAt(FR[i + 1], j), d = ptAt(FR[i + 1], j + 1);
+      for (const [p, q, r, ids] of [[a, b, c, [[i, j], [i, j + 1], [i + 1, j]]], [b, d, c, [[i, j + 1], [i + 1, j + 1], [i + 1, j]]]]) {
+        cr.crossVectors(e1.subVectors(q, p), e2.subVectors(r, p)); if (cr.z < 0) cr.negate();
+        for (const [ii, jj] of ids) NF[ii][jj % J].add(cr);
+      }
+    }
+    NF.forEach(row => row.forEach(n => n.normalize()));
+    const rimN = j => {                                               // outward normal of the rim
+      const t = oAt(j + 1).clone().sub(oAt(j - 1)), n = new THREE.Vector2(t.y, -t.x).normalize();
+      if (n.dot(oAt(j).clone().sub(CTR)) < 0) n.negate();
+      return V3(n.x, n.y, 0);
+    };
+    const flipZ = (v, s) => (s > 0 ? v : V3(v.x, v.y, -v.z));
+    function tri(P, N, A, Bv, Cv, nA, nB, nC, want) {
+      cr.crossVectors(e1.subVectors(Bv, A), e2.subVectors(Cv, A));
+      if (cr.lengthSq() < 1e-12) return;
+      if (cr.dot(want) < 0) { [Bv, Cv] = [Cv, Bv]; [nB, nC] = [nC, nB]; }
+      P.push(A.x, A.y, A.z, Bv.x, Bv.y, Bv.z, Cv.x, Cv.y, Cv.z); N.push(nA.x, nA.y, nA.z, nB.x, nB.y, nB.z, nC.x, nC.y, nC.z);
+    }
+    const appendGeo = (P, N, g) => {                                  // merge decoration geometry into a slice
+      const ng = g.index ? g.toNonIndexed() : g;
+      P.push(...ng.attributes.position.array); N.push(...ng.attributes.normal.array); g.dispose(); if (ng !== g) ng.dispose();
+    };
+    const UP = V3(0, 0, 1), DOWN = V3(0, 0, -1);
+    function slice(p) {
+      const P = [], N = [], j0 = p * K, j1 = j0 + K;
+      for (const s of [1, -1]) for (let i = 0; i < NR; i++) for (let j = j0; j < j1; j++) {    // front and back faces
+        const v = (f, jj) => flipZ(ptAt(f, jj), s), n = (ii, jj) => flipZ(NF[ii][jj % J], s);
+        const want = s > 0 ? UP : DOWN;
+        tri(P, N, v(FR[i], j), v(FR[i], j + 1), v(FR[i + 1], j), n(i, j), n(i, j + 1), n(i + 1, j), want);
+        tri(P, N, v(FR[i], j + 1), v(FR[i + 1], j + 1), v(FR[i + 1], j), n(i, j + 1), n(i + 1, j + 1), n(i + 1, j), want);
+      }
+      for (let j = j0; j < j1; j++) {                                // rim
+        const a = ptAt(1, j), b = ptAt(1, j + 1), a2 = flipZ(a, -1), b2 = flipZ(b, -1), na = rimN(j), nb = rimN(j + 1);
+        const want = na.clone().add(nb);
+        tri(P, N, a, b, a2, na, nb, na, want); tri(P, N, b, b2, a2, nb, nb, na, want);
+      }
+      for (const [jw, inside] of [[j0, j0 + 1], [j1, j1 - 1]]) {     // the two cut faces (hidden while the heart is whole)
+        const r = oAt(jw).clone().sub(CTR), perp = V3(r.y, -r.x, 0).normalize();
+        const into = oAt(inside).clone().sub(CTR);
+        if (perp.x * into.x + perp.y * into.y > 0) perp.negate();
+        for (let i = 0; i < NR; i++) {
+          const a = ptAt(FR[i], jw), b = ptAt(FR[i + 1], jw), a2 = flipZ(a, -1), b2 = flipZ(b, -1);
+          tri(P, N, a, b, a2, perp, perp, perp, perp); tri(P, N, b, b2, a2, perp, perp, perp, perp);
+        }
+      }
+      // embossed trim: a raised inner heart line, scroll curls and little beads round the border
+      const ridge = []; for (let j = j0; j <= j1; j++) { const q = ptAt(0.8, j); q.z += 0.004; ridge.push(q); }
+      appendGeo(P, N, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ridge), K * 2, 0.022, 6, false));
+      const onBorder = (f, jf) => {                                  // surface point + frame at a fractional outline index
+        const ja = Math.floor(jf), w = jf - ja, a = ptAt(f, ja), b = ptAt(f, ja + 1), q = a.lerp(b, w);
+        const n = NF[7][ja % J].clone().lerp(NF[7][(ja + 1) % J], w).normalize();
+        const u = ptAt(f, ja + 1).sub(ptAt(f, ja)).projectOnPlane(n).normalize(), v = V3().crossVectors(n, u);
+        return { q, n, u, v };
+      };
+      [[0.28, 1], [0.72, -1]].forEach(([at, dir]) => {
+        const { q, n, u, v } = onBorder(0.905, j0 + K * at), pts = [];
+        for (let k = 0; k <= 3; k++) pts.push(q.clone().addScaledVector(u, -0.13 + k * 0.03 - 0.0).addScaledVector(v, 0.035 * dir * (1 - k / 3)).addScaledVector(n, 0.01));
+        for (let k = 1; k <= 22; k++) {
+          const s = k / 22, ang = dir * s * Math.PI * 2.6, rr = 0.06 * (1 - 0.82 * s);
+          pts.push(q.clone().addScaledVector(u, Math.cos(ang) * rr - 0.02).addScaledVector(v, Math.sin(ang) * rr).addScaledVector(n, 0.012));
+        }
+        appendGeo(P, N, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, 0.014, 5, false));
+      });
+      const bead = onBorder(0.955, j0 + K * 0.5);
+      appendGeo(P, N, new THREE.SphereGeometry(0.026, 8, 6).translate(bead.q.x + bead.n.x * 0.012, bead.q.y + bead.n.y * 0.012, bead.q.z + bead.n.z * 0.012));
+      // centre the slice on its own middle so it tumbles about itself when thrown
+      const cx = V3(); for (let i = 0; i < P.length; i += 3) cx.add(V3(P[i], P[i + 1], P[i + 2])); cx.divideScalar(P.length / 3);
+      for (let i = 0; i < P.length; i += 3) { P[i] -= cx.x; P[i + 1] -= cx.y; P[i + 2] -= cx.z; }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      g.computeBoundingSphere();
+      return { g, home: cx };
+    }
+    // glossy porcelain: a soft sky/grass reflection plus clearcoat
+    const envTex = (() => {
+      const c = document.createElement('canvas'); c.width = 128; c.height = 64;
+      const g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 64);
+      gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.35, '#c9d6e2'); gr.addColorStop(0.5, '#8d9aa6'); gr.addColorStop(0.56, '#7d7b74'); gr.addColorStop(1, '#55524c');
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 64);
+      const t = new THREE.CanvasTexture(c); t.mapping = THREE.EquirectangularReflectionMapping;
+      const pm = new THREE.PMREMGenerator(renderer), env = pm.fromEquirectangular(t).texture; pm.dispose(); t.dispose();
+      return env;
+    })();
+    const porcelain = new THREE.MeshPhysicalMaterial({ color: 0xe8e4dd, roughness: 0.32, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, envMap: envTex, envMapIntensity: 0.55 });
+    const heart = new THREE.Group(), pieces = [], WP = [], WN = [];
+    for (let p = 0; p < 8; p++) {
+      const { g, home } = slice(p), m = new THREE.Mesh(g, porcelain);
+      m.position.copy(home); m.userData.home = home; m.castShadow = true; m.receiveShadow = true;
+      heart.add(m); pieces.push(m);
+      const a = g.attributes.position.array;                          // also gather a whole heart (for the little thrown ones)
+      for (let i = 0; i < a.length; i += 3) WP.push(a[i] + home.x, a[i + 1] + home.y, a[i + 2] + home.z);
+      WN.push(...g.attributes.normal.array);
+    }
+    const wholeGeo = new THREE.BufferGeometry();
+    wholeGeo.setAttribute('position', new THREE.Float32BufferAttribute(WP, 3)); wholeGeo.setAttribute('normal', new THREE.Float32BufferAttribute(WN, 3));
+    wholeGeo.computeBoundingSphere();
+    // soft radial glow (white core, a faint cool rim so it still reads against the pale sky)
+    const radial = stops => {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+      for (const [at, col] of stops) gr.addColorStop(at, col);
+      g.fillStyle = gr; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c);
+    };
+    const glowTex = radial([[0, 'rgba(255,255,255,0.95)'], [0.35, 'rgba(255,255,255,0.55)'], [0.65, 'rgba(236,242,255,0.2)'], [1, 'rgba(230,238,255,0)']]);
+    const haloTex = radial([[0, 'rgba(255,255,255,1)'], [0.45, 'rgba(255,255,255,0.85)'], [0.62, 'rgba(250,252,255,0.45)'], [0.82, 'rgba(240,245,255,0.14)'], [1, 'rgba(240,245,255,0)']]);   // the big heart's halo: strongest just outside its rim
+    const glowSprite = (size, opacity, tex = glowTex) => {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity }));
+      sp.scale.set(size, size, 1); return sp;
+    };
+    const HEART_GLOW = 3.6, heartGlow = glowSprite(HEART_GLOW, 0, haloTex);  // behind the big heart, follows it everywhere
+    heartGlow.position.z = -0.12; heart.add(heartGlow);
+    const ORDER = [1, 2, 3, 4, 5, 6, 7, 0];                          // bites go round the heart, starting at its upper right
+    const IN_BOX_POS = V3(0, 0.42, 0.05), IN_BOX_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + 0.15, 0, 0));
+    const putInBox = () => { inner.add(heart); heart.position.copy(IN_BOX_POS); heart.quaternion.copy(IN_BOX_Q); heart.scale.setScalar(1); };
+    putInBox();
+
+    // --- held in the koala's hands (koala-local) ---
+    const HOLD = V3(0, 0.12, HOLD_Z), HOLD_Q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.12, 0, 0));
+    const tV = V3(), tQ = new THREE.Quaternion(), liftFrom = V3(), liftFromQ = new THREE.Quaternion();
+    let heartMode = 'box', liftT = 0, liftD = 1;
+    function handTarget() {
+      world.updateMatrixWorld(true);
+      tV.copy(HOLD).applyMatrix4(koala.matrixWorld); world.worldToLocal(tV);
+      tQ.copy(koala.quaternion).multiply(HOLD_Q);
+    }
+
+    // --- thrown pieces and sparkles ---
+    const FLIGHT = 1.0, flights = [];
+    const sparkTex = (() => {
+      const c = document.createElement('canvas'); c.width = c.height = 32;
+      const g = c.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,250,240,0.8)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c);
+    })();
+    const sparks = [];
+    for (let i = 0; i < 64; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, transparent: true, depthWrite: false, opacity: 0 }));
+      s.visible = false; scene.add(s); sparks.push({ s, life: 0, max: 1, v: V3() });
+    }
+    function burstAt(p, count, size) {
+      let n = 0;
+      for (const sp of sparks) {
+        if (sp.s.visible) continue;
+        sp.s.visible = true; sp.s.position.copy(p); sp.life = 0; sp.max = rand(0.45, 0.85);
+        sp.v.set(rand(-1, 1), rand(0.2, 1.4), rand(-1, 1)).multiplyScalar(rand(0.6, 1.4));
+        const sc = size * rand(0.6, 1.4); sp.s.scale.set(sc, sc, 1);
+        if (++n >= count) break;
+      }
+    }
+    const burst = p => burstAt(p, 16, 0.14);
+    const MINI = 0.36;                                               // a thrown heart is about a third of the big one
+    const minis = [];
+    for (let i = 0; i < 8; i++) {
+      const m = new THREE.Mesh(wholeGeo, porcelain); m.visible = false; scene.add(m);
+      m.add(glowSprite(3.6, 0.9)); minis.push(m);
+    }
+    const trail = [];                                                // falling-star trail: soft dots left behind each heart
+    for (let i = 0; i < 220; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, transparent: true, depthWrite: false, opacity: 0 }));
+      s.visible = false; scene.add(s); trail.push({ s, life: 0, max: 1, size: 0.1 });
+    }
+    let trailNext = 0, trailLive = 0;
+    const emitTrail = (pos, size) => {
+      const d = trail[trailNext]; trailNext = (trailNext + 1) % trail.length;
+      if (!d.s.visible) trailLive++;
+      d.s.visible = true; d.s.position.copy(pos); d.life = 0; d.max = rand(0.4, 0.6); d.size = size;
+    };
+    const camF = V3(), camR = V3(), tP = V3();
+    function throwPiece(n) {
+      const m = pieces[ORDER[n]];
+      if (!m.visible || m.parent !== heart) return;
+      world.updateMatrixWorld(true);
+      const p0 = m.getWorldPosition(V3());
+      burst(p0);
+      m.visible = false;                                             // the wedge leaves the big heart...
+      const h = minis[n]; h.visible = true; h.position.copy(p0);     // ...and flies off as a little heart of its own
+      heart.getWorldQuaternion(h.quaternion); h.scale.setScalar(0.01);
+      camera.getWorldDirection(camF); camR.crossVectors(camF, camera.up).normalize();
+      const side = n % 2 ? 1 : -1;
+      const p2 = camera.position.clone().addScaledVector(camR, side * rand(1.4, 1.9)).addScaledVector(camera.up, rand(0.1, 0.6)).addScaledVector(camF, -0.4);   // just past the edge of the view
+      const p1 = p0.clone().lerp(p2, 0.4); p1.y += rand(1.1, 1.6);   // a lob that rushes in at the end
+      flights.push({ m: h, t: 0, p0, p1, p2, last: p0.clone(), axis: V3(rand(-0.35, 0.35), rand(-0.35, 0.35), 1).normalize(), spin: side * rand(3.5, 5) });   // spins mostly flat, so it reads as a heart
+    }
+    function reset() {                                                 // all pieces home, heart back in the box
+      flights.length = 0;
+      for (const m of pieces) { heart.add(m); m.position.copy(m.userData.home); m.quaternion.identity(); m.scale.setScalar(1); m.visible = true; m.castShadow = true; }
+      for (const m of minis) m.visible = false;
+      for (const d of trail) d.s.visible = false; trailLive = 0;
+      putInBox(); heartMode = 'box';
+    }
+
+    // --- box animation state ---
+    let lidGoal = 0, lidBase = 0, rattleIn = 3, rattleT = -1, hover = 0, hoverGoal = 0, throwT = -1;
+    const clickable = () => sideSign() < 0 && !flip.on && !reduceMotion && !KB.heartBusy();
+    function update(dt) {
+      // a playful rattle every 3 s while it sits closed
+      let wob = 0, kick = 0;
+      if (lidGoal === 0 && heartMode === 'box' && lidBase > -0.02 && !reduceMotion) {
+        rattleIn -= dt;
+        if (rattleIn <= 0) { rattleT = 0; rattleIn = 3; }
+      }
+      if (rattleT >= 0) {
+        rattleT += dt; const d = Math.exp(-rattleT * 6);
+        wob = Math.sin(rattleT * 42) * d; kick = Math.abs(Math.sin(rattleT * 30)) * d;
+        if (rattleT > 0.7) rattleT = -1;
+      }
+      inner.rotation.z = wob * 0.045; inner.rotation.x = Math.sin(rattleT * 37 + 1) * 0.015 * Math.abs(wob);
+      inner.position.y = Math.abs(wob) * 0.03;
+      lidBase += ((lidGoal ? -1.95 : 0) - lidBase) * Math.min(1, dt * 4);
+      lid.rotation.x = lidBase - kick * 0.12;
+      hover += ((hoverGoal && clickable() ? 1 : 0) - hover) * Math.min(1, dt * 8);
+      inner.scale.setScalar(1 + hover * 0.035);
+      // heart: lifted out, then carried
+      if (heartMode === 'lift' || heartMode === 'held') {
+        handTarget();
+        if (heartMode === 'lift') {
+          liftT += dt; const k = Math.min(1, liftT / liftD), e = k * k * (3 - 2 * k);
+          heart.position.lerpVectors(liftFrom, tV, e); heart.quaternion.copy(liftFromQ).slerp(tQ, e);
+          if (k >= 1) heartMode = 'held';
+        } else { heart.position.copy(tV); heart.quaternion.copy(tQ); }
+      }
+      for (let i = flights.length - 1; i >= 0; i--) {
+        const f = flights[i]; f.t += dt;
+        const k = Math.min(1, f.t / FLIGHT), e = Math.pow(k, 1.5), u = 1 - e;
+        f.m.position.set(0, 0, 0).addScaledVector(f.p0, u * u).addScaledVector(f.p1, 2 * u * e).addScaledVector(f.p2, e * e);
+        f.m.rotateOnAxis(f.axis, f.spin * dt);
+        const sc = MINI * Math.min(1, f.t / 0.15) * (1 + 2.2 * e * e);   // pops out, then swells as it rushes in
+        f.m.scale.setScalar(sc);
+        for (let j = 1; j <= 3; j++) emitTrail(tP.lerpVectors(f.last, f.m.position, j / 3), sc * 0.75);   // 3 dots a frame: no gaps
+        f.last.copy(f.m.position);
+        if (Math.random() < dt * 14) burstAt(f.m.position, 1, sc * 0.5);   // a few twinkles shed from the tail
+        if (k >= 1) { f.m.visible = false; flights.splice(i, 1); }
+      }
+      for (const d of trail) {
+        if (!d.s.visible) continue;
+        d.life += dt; d.s.position.y -= 0.35 * dt;                   // the tail sinks a little, like a falling star
+        const a = 1 - d.life / d.max, w = d.size * (0.25 + 0.75 * a);
+        d.s.scale.set(w, w, 1); d.s.material.opacity = Math.max(0, a * 0.95);
+        if (d.life >= d.max) { d.s.visible = false; trailLive--; }
+      }
+      // the big heart's glow: shows once the lid is open, shrinks as the pieces go
+      let left = 0; for (const m of pieces) if (m.visible) left++;
+      const open = heartMode === 'box' ? Math.min(1, lidBase / -1.4) : 1;
+      heartGlow.material.opacity = 0.85 * open * Math.min(1, left / 3);
+      const gs = HEART_GLOW * (0.45 + 0.55 * left / 8) * (1 + Math.sin(performance.now() * 0.0024) * 0.05);
+      heartGlow.scale.set(gs, gs, 1); heartGlow.visible = heartGlow.material.opacity > 0.01;
+      for (const sp of sparks) {
+        if (!sp.s.visible) continue;
+        sp.life += dt; sp.v.y -= 2.2 * dt; sp.s.position.addScaledVector(sp.v, dt);
+        sp.s.material.opacity = Math.max(0, 1 - sp.life / sp.max);
+        if (sp.life >= sp.max) sp.s.visible = false;
+      }
+      if (throwT >= 0) { throwT += dt; if (throwT > 0.5) throwT = -1; }
+    }
+    return {
+      FRONT: V3(HBOX.x + Math.sin(HBOX.rot) * (BD / 2 + STAND_OFF), 0, HBOX.z + Math.cos(HBOX.rot) * (BD / 2 + STAND_OFF)),   // where the koala stands to reach in
+      FACE: Math.atan2(-Math.sin(HBOX.rot), -Math.cos(HBOX.rot)),                // yaw that faces the box front
+      update, clickable, reset,
+      click() { if (clickable()) KB.requestHeart(); },
+      setHover(on) { hoverGoal = on ? 1 : 0; },
+      openLid() { lidGoal = 1; rattleT = -1; },
+      closeLid() { lidGoal = 0; },
+      lidClosed: () => lidBase > -0.03,
+      startLift(d) {
+        world.attach(heart); liftFrom.copy(heart.position); liftFromQ.copy(heart.quaternion);
+        liftT = 0; liftD = d; heartMode = 'lift';
+      },
+      throwPiece, throwAnim() { throwT = 0; },
+      throwPose: () => (throwT >= 0 ? throwT / 0.5 : 0),
+      flightsDone: () => flights.length === 0,
+      abort() { lidGoal = 0; reset(); throwT = -1; },
+      moving: () => rattleT >= 0 || Math.abs(lidBase - (lidGoal ? -1.95 : 0)) > 0.003 || heartMode !== 'box' || flights.length > 0 || trailLive > 0 || throwT >= 0 || hover > 0.002 && hover < 0.998,
+    };
+  })();
+
+  /* ---------- blown kisses: puffy red hearts that float from the paw toward the camera ---------- */
+  const KissHearts = (() => {
+    const sh = new THREE.Shape();                                   // classic heart outline, about 1 wide
+    sh.moveTo(0, -0.42);
+    sh.bezierCurveTo(-0.12, -0.3, -0.5, -0.05, -0.5, 0.17);
+    sh.bezierCurveTo(-0.5, 0.42, -0.2, 0.52, 0, 0.3);
+    sh.bezierCurveTo(0.2, 0.52, 0.5, 0.42, 0.5, 0.17);
+    sh.bezierCurveTo(0.5, -0.05, 0.12, -0.3, 0, -0.42);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.12, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.08, bevelSegments: 4, curveSegments: 16 });
+    geo.center();
+    const pool = [];
+    for (let i = 0; i < 120; i++) {
+      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xe8334f, emissive: 0x4a0010, roughness: 0.35, transparent: true }));
+      m.visible = false; scene.add(m);
+      pool.push({ m, life: 0, max: 1, size: 0.2, from: new THREE.Vector3(), to: new THREE.Vector3(), wob: 0, spin: 0 });
+    }
+    let next = 0, live = 0;
+    const rt = new THREE.Vector3(), q = new THREE.Quaternion(), Zax = new THREE.Vector3(0, 0, 1);
+    const camF = new THREE.Vector3(), camU = new THREE.Vector3();
+    function spawn(at, count = 44) {
+      camera.getWorldDirection(camF);
+      rt.crossVectors(camF, camera.up).normalize(); camU.crossVectors(rt, camF);
+      const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      for (let i = 0; i < count; i++) {
+        const h = pool[next]; next = (next + 1) % pool.length;
+        if (!h.m.visible) live++;
+        h.m.visible = true; h.from.copy(at).addScaledVector(rt, rand(-0.15, 0.15)).addScaledVector(camU, rand(-0.12, 0.12));   // a small cluster round the paw
+        const d = rand(1.0, 2.2), hh = tanH * d, hw = hh * camera.aspect;   // ends just in front of the lens, spread over the whole view
+        h.to.copy(camera.position).addScaledVector(camF, d).addScaledVector(rt, rand(-1.15, 1.15) * hw).addScaledVector(camU, rand(-1.15, 1.15) * hh);
+        h.m.position.copy(h.from);
+        h.life = -i * 0.014;                                        // a quick stream rather than one clump
+        h.max = rand(1.5, 2.1); h.size = rand(0.15, 0.34);
+        h.wob = rand(0, Math.PI * 2); h.spin = rand(-2.5, 2.5);
+        h.m.scale.setScalar(0.001);
+      }
+    }
+    function update(dt) {
+      if (!live) return;
+      for (const h of pool) {
+        if (!h.m.visible) continue;
+        h.life += dt;
+        if (h.life < 0) continue;                                   // still waiting its turn in the stream
+        const k = Math.min(1, h.life / h.max), pop = Math.min(1, h.life / 0.18);
+        h.m.position.lerpVectors(h.from, h.to, Math.pow(k, 1.3));     // gathers speed as it comes at you (it grows by perspective)
+        h.m.scale.setScalar(h.size * pop * (1.15 - 0.15 * pop));
+        h.m.quaternion.copy(camera.quaternion).multiply(q.setFromAxisAngle(Zax, Math.sin(h.life * 4 + h.wob) * 0.35 + h.spin * h.life * 0.2));
+        h.m.material.opacity = k < 0.86 ? 1 : Math.max(0, 1 - (k - 0.86) / 0.14);   // the screen fills, then they melt away
+        if (h.life >= h.max) { h.m.visible = false; live--; }
+      }
+    }
+    return { spawn, update, moving: () => live > 0 };
+  })();
+
   /* ---------- koala behaviours: a small state machine ----------
      DEFAULT (sitting on the low branch, waving) always plays first. After it, the three
      behaviours play in a Fisher–Yates shuffled order, with a short DEFAULT rest at home
@@ -2690,12 +3149,19 @@
     const WALK_Z = -3.1;                         // lane behind the tree: open grass, clear of the trunk even sideways on
     const BACK_LANE = V(-1.0, STAND_Y, WALK_Z);  // landing spot behind both branches
     const HIDE_SPOT = V(1.4, STAND_Y, -4.2);     // straight behind the trunk as seen from the camera
+    const FLOOR_SIT_LEGS = 0.55;                 // rad the legs lift forward on the flat carpet: paws rest on the cloth (measured)
+    const SEAT_ABOVE = 1.34;                     // origin height above the cloth when sitting: lowest body point is 1.36 below it, so it sinks 0.02 into the cloth
 
     const pose = {
       pos: HOME.clone(), yaw: 0, yawGoal: 0, roll: 0.04, rollGoal: 0.04,
       stand: 0, standGoal: 0, walk: 0, walkGoal: 0, phase: 0,
       squash: 0, squeeze: 0, squeezeGoal: 0, lean: 0, leanGoal: 0,
+      sit: 0, sitGoal: 0,          // 1 = sitting on the flat picnic carpet (legs raised forward instead of dangling)
+      glance: 0, glanceGoal: 0,    // 1 = head turned toward the side-2 camera (over the shoulder if it has its back to it)
+      bow: 0, bowGoal: 0,          // forward bend from the feet (reaching into the box)
+      hold: 0, holdGoal: 0,        // 1 = both arms forward, carrying the heart
     };
+    koala.rotation.order = 'YXZ';  // turn, then bow forward, then roll (same as before while bow is 0)
     const angDiff = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
     const tmpD = new THREE.Vector3();
 
@@ -2716,8 +3182,11 @@
         const yawEnd = o.yawEnd != null ? o.yawEnd : heading;
         let t = 0;
         return {
+          lock: false,                                        // once airborne a side switch waits until it has landed
+          ownsSquash: true,
           update(dt) {
             t += dt;
+            this.lock = t >= prep;                            // the crouch before take-off can still be called off
             if (t < prep) {                                   // crouch and turn toward the jump
               const k = t / prep;
               pose.squash = -0.2 * sq * Math.sin(k * Math.PI * 0.5);
@@ -2775,6 +3244,136 @@
       };
     }
 
+    /* ---------- side 2: the picnic ----------
+       When the view swings round behind the tree the koala notices (2 s), turns round to face you
+       (hopping down off the back of the branch if it is up there, turning as it goes: turning on the
+       branch itself would push its arms into the trunk), waves (3 s), walks onto the carpet and sits
+       until you swing back. Then it stands up, walks back, hops home and carries on as usual. */
+    const FACE_BACK = Math.atan2(Math.sin(PICNIC.rot), Math.cos(PICNIC.rot));   // facing the side-2 camera
+    const picnicPt = (lx, lz, y) => {                     // picnic design coords → world
+      const c = Math.cos(PICNIC.rot), sn = Math.sin(PICNIC.rot), S = PICNIC.size;
+      return V(PICNIC.x + (lx * c + lz * sn) * S, y, PICNIC.z + (-lx * sn + lz * c) * S);
+    };
+    const SEAT = picnicPt(-0.57, -0.2, STAND_Y);          // left part of the carpet; seated it fills x -2.0…0.7, z -1.4…1.4 of the 4.5 × 3.3 cloth, clear of the food
+    const SEAT_Y = GROUND_Y + 0.018 * PICNIC.size + SEAT_ABOVE;   // origin height sitting on the cloth
+    const APPROACH = V(0.3, STAND_Y, -3.6);               // waypoint between the lane and the seat, well right of the basket
+    // stop and notice the camera arriving: ears flick, a little surprised perk, head turns to look
+    const notice = sec => () => {
+      let t = 0, flicked = false;
+      return { pausable: true, ownsSquash: true, update(dt) {
+        pose.walkGoal = 0; pose.glanceGoal = 1;
+        if (!flicked) { earWiggle.v = 1; flicked = true; }
+        if (flip.on) { pose.squash *= Math.exp(-10 * dt); return false; }   // the 2 s start once the camera has arrived
+        t += dt;
+        pose.squash = t < 0.4 ? 0.07 * Math.sin(Math.PI * t / 0.4) : 0;
+        return t >= sec;
+      } };
+    };
+    // turn on the spot (little steps if standing)
+    const turnTo = yaw => () => ({ pausable: true, update() {
+      const d = Math.abs(angDiff(pose.yaw, yaw));
+      pose.yawGoal = yaw; pose.walkGoal = pose.stand > 0.5 && d > 0.15 ? 0.6 : 0;
+      return d < 0.08 && pose.walk < 0.15;
+    } });
+    const wave = sec => () => { let t = 0; return { pausable: true, update(dt) {
+      if (t === 0) startWave(sec);
+      pose.glanceGoal = 0; pose.walkGoal = 0; t += dt;
+      return t >= sec;
+    } }; };
+    // sit down onto the carpet (toSit 1) or stand up from it (0): height, legs and posture move together, eased
+    const posture = (toSit, D) => () => {
+      let t = 0; const y0 = pose.pos.y, st0 = pose.stand, si0 = pose.sit, y1 = toSit ? SEAT_Y : STAND_Y;
+      return { update(dt) {
+        t += dt; const k = Math.min(1, t / D), e = k * k * (3 - 2 * k);
+        pose.walkGoal = 0;
+        pose.pos.y = y0 + (y1 - y0) * e;
+        pose.stand = pose.standGoal = st0 + ((toSit ? 0 : 1) - st0) * e;
+        pose.sit = pose.sitGoal = si0 + (toSit - si0) * e;
+        return k >= 1;
+      } };
+    };
+    const settle = () => () => { let t = 0; return { ownsSquash: true, update(dt) {   // soft squash as it plops down
+      t += dt; pose.squash = -0.06 * Math.exp(-6 * t) * Math.cos(t * 12);
+      if (t >= 0.5) { pose.squash = 0; return true; } return false;
+    } }; };
+    // seated at the picnic: 4 s later it starts blowing kisses to the camera, one every 3 s for 30 s,
+    // then just sits. kissT is the time into the current kiss (KISS.DUR long), -1 between kisses.
+    const sitStay = () => () => { let t = 0; return { pausable: true, idle: true, kissT: -1, kissOn: false, update(dt) {
+      Object.assign(pose, { standGoal: 0, sitGoal: 1, walkGoal: 0, glanceGoal: 0, yawGoal: FACE_BACK });
+      if (pose.sit > 0.95) t += dt;                                 // the clock starts once it is properly seated
+      const s = t - KISS.DELAY, prev = this.kissT;
+      const k = Math.floor(s / KISS.EVERY), into = s - k * KISS.EVERY;   // which kiss, and how far into it
+      this.kissOn = s >= 0 && s < KISS.FOR;
+      this.kissT = s >= 0 && k * KISS.EVERY < KISS.FOR && into < KISS.DUR ? into : -1;
+      if (this.kissT >= KISS.FLING && (prev < KISS.FLING || prev > this.kissT)) {   // the paw swings out: hearts!
+        kissBurst = true;                                             // the render loop releases them from the paw
+      }
+      return false;
+    } }; };
+    const onBranchNow = () => pose.pos.y > STAND_Y + 0.2;
+    /* the heart box: walk over, open it, lift the heart out, carry it to the middle, throw it in 8 pieces */
+    const BOX_FRONT = V(HeartBox.FRONT.x, STAND_Y, HeartBox.FRONT.z);
+    const CENTER = V(SEAT.x, STAND_Y, SEAT.z);            // middle of the picnic, middle of the side-2 view
+    const boxReach = () => () => { let t = 0; return { update(dt) {
+      if (t === 0) HeartBox.openLid();
+      t += dt; pose.walkGoal = 0; pose.yawGoal = HeartBox.FACE;
+      if (t > 0.35) { pose.bowGoal = 0.42; pose.holdGoal = 0.8; }   // lid swings open, then it leans in and reaches down
+      return t >= 1.4;
+    } }; };
+    const boxLift = () => () => { let t = 0; return { update(dt) {
+      if (t === 0) HeartBox.startLift(0.9);
+      t += dt; pose.bowGoal = 0; pose.holdGoal = 1;           // straightens up with the heart in both hands
+      return t >= 1.0;
+    } }; };
+    const THROW_AT = [0.5, 1.7, 2.9, 4.1, 5.0, 5.9, 6.8, 7.7];   // pieces 1-4 every 1.2 s, then 5-8 a little quicker (0.9 s)
+    const throwAll = () => () => { let t = 0, n = 0, a = 0; return { update(dt) {
+      t += dt; pose.walkGoal = 0; pose.holdGoal = 1; pose.yawGoal = FACE_BACK;
+      while (a < 8 && t >= THROW_AT[a] - 0.22) { HeartBox.throwAnim(); a++; }   // the arm swings just before each piece leaves
+      while (n < 8 && t >= THROW_AT[n]) { HeartBox.throwPiece(n); n++; }
+      return n >= 8 && HeartBox.flightsDone() && t >= THROW_AT[7] + 0.5;
+    } }; };
+    const boxReset = () => () => { let t = 0, closing = false; return { update(dt) {
+      t += dt; pose.holdGoal = 0;
+      if (t >= 0.6 && !closing) { HeartBox.closeLid(); closing = true; }   // a short pause, then the lid shuts
+      if (closing && HeartBox.lidClosed()) { HeartBox.reset(); return true; }    // a fresh heart waits inside for next time
+      return false;
+    } }; };
+    let heartReq = false;
+    let kissBurst = false;
+    const KISS = { DELAY: 4, EVERY: 3, FOR: 30, DUR: 2.0, FLING: 1.12 };   // FLING: hearts leave once the paw has swung out   // seconds
+    const toSeat = () => (pose.pos.x < 0.3 ? [walkTo(APPROACH), walkTo(SEAT)] : [walkTo(SEAT)]);   // from the left, go round so it never brushes the basket
+    const PLANS = {
+      PICNIC: () => {
+        Object.assign(pose, { rollGoal: 0.04, leanGoal: 0, squeezeGoal: 0, walkGoal: 0, yawGoal: pose.yaw, bowGoal: 0, holdGoal: 0 });   // stop whatever it was doing (let go of the trunk if hiding)
+        const sitDown = [turnTo(FACE_BACK), posture(1, 0.9), settle()];
+        if (!onBranchNow() && Math.hypot(pose.pos.x - SEAT.x, pose.pos.z - SEAT.z) < 0.3)   // already at the carpet (swung back and forth)
+          return [...sitDown, wave(3), sitStay()];
+        const s = [notice(2)];
+        if (onBranchNow()) s.push(hop(BACK_LANE, { h: 1.5, stand: 1, yawEnd: FACE_BACK }));   // turn round while hopping down
+        else s.push(turnTo(FACE_BACK));
+        s.push(wave(3), ...toSeat(), ...sitDown, sitStay());
+        return s;
+      },
+      HEART: () => {
+        Object.assign(pose, { rollGoal: 0.04, leanGoal: 0, squeezeGoal: 0, walkGoal: 0, glanceGoal: 0, yawGoal: pose.yaw });
+        const s = [];
+        if (pose.sit > 0.02 || pose.pos.y < STAND_Y - 0.02) s.push(posture(0, 0.8));   // stand up off the carpet
+        if (pose.pos.x < -1.5) s.push(walkTo(APPROACH));                              // never brush the basket
+        s.push(walkTo(BOX_FRONT), turnTo(HeartBox.FACE), boxReach(), boxLift(), hold(0.25),
+          walkTo(CENTER), turnTo(FACE_BACK), throwAll(), boxReset());
+        return s;
+      },
+      RETURN: () => {
+        Object.assign(pose, { glanceGoal: 0, rollGoal: 0.04, leanGoal: 0, squeezeGoal: 0, yawGoal: pose.yaw, bowGoal: 0, holdGoal: 0 });
+        if (onBranchNow()) return pose.pos.distanceTo(HOME) > 0.05 ? [hop(HOME, { h: 0.25, turn: 0, squash: 0.35, yawEnd: 0 })] : [face(0)];
+        const s = [];
+        if (pose.sit > 0.02 || pose.pos.y < STAND_Y - 0.02) s.push(posture(0, 0.8));   // stand up first
+        if (pose.pos.z < -4.2) s.push(walkTo(APPROACH));                    // off the carpet on the side away from the basket
+        s.push(walkTo(BACK_LANE), hop(HOME, { h: 1.5, stand: 0, yawEnd: 0 }));
+        return s;
+      },
+    };
+
     /* the behaviours (built fresh each time, so random parts differ every visit) */
     const BEHAVIOURS = {
       HIDE_BEHIND_TREE: () => [
@@ -2829,18 +3428,19 @@
     const forced = ALIAS[(location.search.match(/[?&]koala=(\w+)/) || [])[1]];
     if (forced) { queue.splice(queue.indexOf(forced), 1); queue.unshift(forced); }
     const DBG = forced ? (window.KOALA_DEBUG = { freeze: false, get state() { return state; }, get step() { return si; }, pose,
-      advance(sec) { const f = this.freeze; this.freeze = false; for (let i = 0; i < sec * 30; i++) update(1 / 30); this.freeze = f; } }) : null;
+      advance(sec) { const f = this.freeze; this.freeze = false; for (let i = 0; i < sec * 30; i++) { update(1 / 30); HeartBox.update(1 / 30); KissHearts.update(1 / 30); } this.freeze = f; } }) : null;
     const SPEED = forced ? +(location.search.match(/[?&]kspeed=([\d.]+)/) || [])[1] || 1 : 1;   // testing only: run the behaviours faster
 
     let state = 'DEFAULT', steps = null, si = 0, cur = null;
     let homeLeft = 6;                                     // seconds the koala sits and waves before the first behaviour
 
     function begin(name) {
-      state = name; steps = BEHAVIOURS[name](); si = 0; cur = steps[0]();
+      state = name; steps = (BEHAVIOURS[name] || PLANS[name])(); si = 0; cur = steps[0]();
     }
     function goHome() {
-      last = state; state = 'DEFAULT'; steps = cur = null; homeLeft = rand(5, 7);
-      Object.assign(pose, { standGoal: 0, walkGoal: 0, yawGoal: 0, rollGoal: 0.04, leanGoal: 0, squeezeGoal: 0 });
+      if (BEHAVIOURS[state]) last = state;
+      state = 'DEFAULT'; steps = cur = null; homeLeft = rand(5, 7);
+      Object.assign(pose, { standGoal: 0, walkGoal: 0, yawGoal: 0, rollGoal: 0.04, leanGoal: 0, squeezeGoal: 0, sitGoal: 0, glanceGoal: 0, bowGoal: 0, holdGoal: 0 });
     }
 
     let pokedAt = -1e9;                                   // last time the koala was clicked (react())
@@ -2849,18 +3449,29 @@
       dt *= SPEED;
       const talking = performance.now() - pokedAt < 3500;  // just clicked: stop and wave back for a moment
       const busy = talking || zoomId || JR.mode !== 'idle' || (postcardUI && !pcEl.hidden) || dragging || flip.on;
+      // which side is the camera on? side 2 → go to the picnic; back to side 1 → come home.
+      // A hop in progress always finishes first; every other step can hand over at any moment.
+      if (!reduceMotion && !(cur && cur.lock)) {
+        const wantPicnic = sideSign() < 0;
+        if (wantPicnic && state !== 'PICNIC' && state !== 'HEART') begin('PICNIC');
+        else if (!wantPicnic && (state === 'PICNIC' || state === 'HEART')) {
+          if (state === 'HEART') HeartBox.abort();               // swung away mid-way: put the heart back, shut the box
+          heartReq = false; begin('RETURN');
+        } else if (wantPicnic && heartReq && state === 'PICNIC' && !onBranchNow()) { heartReq = false; begin('HEART'); }
+      }
+      if (!(sideSign() < 0)) heartReq = false;
       if (state === 'DEFAULT') {
         if (!busy && !reduceMotion) homeLeft -= dt;
         if (homeLeft <= 0) {
           if (qi >= queue.length) newRound();
           begin(queue[qi++]);
         }
-      } else if (cur.pausable && talking) {
+      } else if (cur.pausable && talking && state !== 'HEART') {
         // someone clicked the koala: stop, turn to them and wave, then carry on
         pose.walkGoal = 0; pose.yawGoal = sideSign() > 0 ? 0 : Math.PI;
       } else if (cur.update(dt)) {
         si++;
-        if (si < steps.length) cur = steps[si](); else goHome();
+        if (si < steps.length) cur = steps[si](); else if (state === 'HEART') begin('PICNIC'); else goHome();   // after the heart: back to the picnic
       }
 
       // smooth everything toward its goal so switching states never snaps
@@ -2872,11 +3483,16 @@
       pose.walk += (pose.walkGoal - pose.walk) * k(6);
       pose.squeeze += (pose.squeezeGoal - pose.squeeze) * k(3);
       pose.lean += (pose.leanGoal - pose.lean) * k(4);
+      pose.sit += (pose.sitGoal - pose.sit) * k(4);
+      if (!(cur && cur.ownsSquash)) pose.squash *= Math.exp(-10 * dt);   // a called-off crouch springs back instead of sticking
+      pose.glance += (pose.glanceGoal - pose.glance) * k(4);
+      pose.bow += (pose.bowGoal - pose.bow) * k(3);
+      pose.hold += (pose.holdGoal - pose.hold) * k(4);
       if (pose.walk > 0.01) pose.phase += dt * Math.PI * 2 * 1.55 * pose.walk;   // ~1.5 strides per second
     }
 
-    function poseLeg(L, stand, swing) {
-      const r = L.stand * stand + swing;
+    function poseLeg(L, stand, swing, sit) {
+      const r = L.stand * stand + swing - FLOOR_SIT_LEGS * sit;   // floor sitting: legs raised forward off the cloth
       L.leg.rotation.x = r;
       L.foot.rotation.x = -r * 0.85;                      // keep the sole roughly flat
     }
@@ -2888,16 +3504,17 @@
       const bob = (-0.95 * (1 - Math.cos(legAmp * sw)) + Math.abs(Math.cos(p.phase)) * 0.09) * p.walk;
       const sy = 1 + p.squash;
       const feet = -THREE.MathUtils.lerp(1.4, legL.drop, p.stand);       // lowest point under the origin
+      const bowF = -feet * Math.sin(p.bow), bowY = feet * (1 - Math.cos(p.bow));   // bend about the feet, so they stay planted
       koala.position.set(
-        p.pos.x + p.lean * 0.55,
-        p.pos.y + bob + feet * (1 - sy) + Math.max(0, b) * 0.12 + Math.abs(p.lean) * 0.06,
-        p.pos.z);
-      koala.rotation.set(0, p.yaw, p.roll + sw * 0.05 * p.walk - p.lean * 0.2);
+        p.pos.x + p.lean * 0.55 + Math.sin(p.yaw) * bowF,
+        p.pos.y + bob + feet * (1 - sy) + Math.max(0, b) * 0.12 + Math.abs(p.lean) * 0.06 + bowY,
+        p.pos.z + Math.cos(p.yaw) * bowF);
+      koala.rotation.set(p.bow, p.yaw, p.roll + sw * 0.05 * p.walk - p.lean * 0.2);
       const sx = (1 - b * 0.035 - p.squash * 0.45) * (1 - p.squeeze * 0.12);
       koala.scale.set(sx, (1 + b * 0.07) * sy, 1 - b * 0.035 - p.squash * 0.45);
 
-      poseLeg(legL, p.stand, sw * legAmp);
-      poseLeg(legR, p.stand, -sw * legAmp);
+      poseLeg(legL, p.stand, sw * legAmp, p.sit);
+      poseLeg(legR, p.stand, -sw * legAmp, p.sit);
       head.rotation.z += Math.sin(p.phase * 0.5) * 0.09 * p.walk - p.lean * 0.18;   // happy head tilt, lean into the peek
     }
 
@@ -2905,10 +3522,20 @@
       update, apply, pose,
       poke() { pokedAt = performance.now(); },
       atHome: () => state === 'DEFAULT' && pose.pos.distanceToSquared(HOME) < 0.01,
+      atPicnic: () => state === 'PICNIC' && !!cur && !!cur.idle,
+      kiss: () => (state === 'PICNIC' && cur && cur.kissT >= 0 ? cur.kissT : -1),   // time into the current blown kiss, or -1
+      kissing: () => state === 'PICNIC' && !!cur && !!cur.kissOn,
+      takeKissBurst() { const b = kissBurst; kissBurst = false; return b; },
+      requestHeart() { if (!heartReq && state !== 'HEART') heartReq = true; },
+      heartBusy: () => heartReq || state === 'HEART',
+      // head turn toward the side-2 camera while noticing it (as far as a neck can turn)
+      glance: () => pose.glance * THREE.MathUtils.clamp(angDiff(pose.yaw, FACE_BACK), -1.1, 1.1),
       // still moving or still settling into a pose?
       moving: () => {
         const e = 0.002, p = pose;
-        return state !== 'DEFAULT' || p.walk > 0.01 || Math.abs(p.squash) > e
+        return (state !== 'DEFAULT' && !(cur && cur.idle)) || (cur && cur.kissT >= 0) || p.walk > 0.01 || Math.abs(p.squash) > e
+          || Math.abs(p.sit - p.sitGoal) > e || Math.abs(p.glance - p.glanceGoal) > e
+          || Math.abs(p.bow - p.bowGoal) > e || Math.abs(p.hold - p.holdGoal) > e
           || Math.abs(angDiff(p.yaw, p.yawGoal)) > e || Math.abs(p.roll - p.rollGoal) > e || Math.abs(p.stand - p.standGoal) > e
           || Math.abs(p.squeeze - p.squeezeGoal) > e || Math.abs(p.lean - p.leanGoal) > e;
       },
@@ -2916,6 +3543,24 @@
     };
   })();
 
+  // arm rotations that put each paw on a side of the carried heart (shoulder -> paw, aimed at the heart's rim)
+  const armAim = (paw, shoulder, target) => new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(
+    paw.clone().normalize(), target.clone().sub(shoulder).normalize()));
+  const HOLD_ARM_L = armAim(new THREE.Vector3(-0.35, -0.9, -0.25), armL.position, new THREE.Vector3(-0.93, 0.08, 1.4));
+  const HOLD_ARM_R = armAim(new THREE.Vector3(0.35, -0.9, -0.25), armR.position, new THREE.Vector3(0.93, 0.08, 1.4));
+  // blown kiss: the (hanging-shape) left paw at the mouth, then flung out to the side toward the camera
+  const ARM_L_BASE = armL.position.clone();
+  const KISS_JOINT_S = 0.9;                                        // the kiss's shoulder joint: this far up the sleeve's axis (deep in the sweater)
+  const KISS_OUT_DIR = new THREE.Vector3(-0.55, 0.7, 0.5).normalize();   // flung up, out and toward the camera (body space)
+  const KISS_LIPS = (() => {                                       // middle of the smile, a paw's half-depth in front of it (head-local)
+    const y = -0.34, z = HC * Math.sqrt(1 - (y / HB) ** 2), n = new THREE.Vector3(0, y / HB ** 2, z / HC ** 2).normalize();   // the smile (∪) hangs below y -0.24: its middle is about here
+    return new THREE.Vector3(0, y, z).addScaledVector(n, 0.2);
+  })();
+  const KISS_HEAD = { x: 0.15, y: -0.3, z: 0.12 };                 // nod, turn and tilt into the paw (radians)
+  const kissTgt = new THREE.Vector3(), kissDir = new THREE.Vector3(), kissQ = new THREE.Quaternion(), kissQ2 = new THREE.Quaternion();
+  const kissJ = new THREE.Vector3(), kissJb = new THREE.Vector3(), kissArm = new THREE.Vector3();
+  const kissE = new THREE.Euler();
+  let kissAmt = 0, kissFling = 0;
   /* ---------- loop ---------- */
   const clock = new THREE.Clock();
   let first = true, frameNo = 0;
@@ -2963,12 +3608,24 @@
     body.scale.set(1 + br * 0.008, 1 + br * 0.014, 1 + br * 0.008);
     head.position.y = 1.5 + br * 0.018;
 
-    // head looks at pointer
-    const ry = (THREE.MathUtils.clamp(pointer.x * 0.55, -0.6, 0.6) * sk - (yaw - side) * 0.25) * walkK;
-    const rx = THREE.MathUtils.clamp(pointer.y * 0.3, -0.3, 0.3) * walkK;
-    head.rotation.y += (ry - head.rotation.y) * Math.min(1, dt * 6);
+    // blown kiss: paw up to the mouth, a little "mwah", then flung out toward the camera
+    const kt = KB.kiss();
+    let kissGoal = 0, kissOut = kissFling;
+    if (kt >= 0) {
+      const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+      kissGoal = sm(kt / 0.45) * (1 - sm((kt - 1.4) / 0.6));
+      kissOut = sm((kt - 0.9) / 0.3);
+    }
+    kissAmt += (kissGoal * (1 - waveAmt) - kissAmt) * Math.min(1, dt * 12);   // eased, so an interruption never snaps
+    kissFling = kissOut;
+    const kissW = kissAmt * (1 - kissFling);                         // how much the paw is at the mouth
+    // head looks at pointer (and, blowing a kiss, nods and turns a little into its paw)
+    const ry = (THREE.MathUtils.clamp(pointer.x * 0.55, -0.6, 0.6) * sk - (yaw - side) * 0.25) * walkK * (1 - kissW);
+    const rx = THREE.MathUtils.clamp(pointer.y * 0.3, -0.3, 0.3) * walkK * (1 - kissW) + KISS_HEAD.x * kissW;
+    const ryG = ry + KB.glance() + KISS_HEAD.y * kissW;            // noticing the side-2 camera: look over at it
+    head.rotation.y += (ryG - head.rotation.y) * Math.min(1, dt * 6);
     head.rotation.x += (rx - head.rotation.x) * Math.min(1, dt * 6);
-    head.rotation.z = Math.sin(t * 0.8) * 0.02 - pointer.x * 0.05;
+    head.rotation.z = Math.sin(t * 0.8) * 0.02 - pointer.x * 0.05 + KISS_HEAD.z * kissW;
     body.rotation.y += (pointer.x * 0.12 * sk * walkK - body.rotation.y) * Math.min(1, dt * 4);
     KB.apply(b);
 
@@ -2983,17 +3640,51 @@
 
     // waving (greeting, after clicks, and every so often on its own)
     // (the automatic wave only happens while sitting at home; clicks wave anywhere)
-    if (N.autoWave && !dragging && !bubbleOn && KB.atHome() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }
+    if (N.autoWave && !dragging && !bubbleOn && (KB.atHome() || KB.atPicnic()) && !KB.kissing() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }
     waveTimer = Math.max(0, waveTimer - dt);
     waveAmt += ((waveTimer > 0 ? 1 : 0) - waveAmt) * Math.min(1, dt * 7);
     const idleL = Math.sin(t * 1.1) * 0.03;
-    // standing: the raised left arm hangs down; walking: both arms swing opposite the legs
+    // standing: the left arm reshapes to mirror the right (and back to raised for a wave);
+    // walking: both arms swing opposite the legs
     const armSwing = Math.sin(KB.pose.phase) * 0.7 * KB.pose.walk;
-    armL.rotation.z = (idleL + KB.pose.stand * 2.3) * (1 - waveAmt) + waveAmt * (0.75 + Math.sin(t * 13) * 0.3);
+    shapeArmL(Math.max(KB.pose.stand * (1 - waveAmt * (1 - KB.pose.hold)), kissAmt));   // carrying the heart wins over a wave
+    armL.rotation.z = (idleL + KB.pose.stand * 0.25) * (1 - waveAmt) + waveAmt * (0.75 + Math.sin(t * 13) * 0.3);
     armL.rotation.x = -armSwing * (1 - waveAmt) + waveAmt * -0.15;
     head.rotation.z += waveAmt * 0.07;
     armR.rotation.z = Math.sin(t * 1.1 + 1) * -0.02 - KB.pose.stand * 0.25;
     armR.rotation.x = armSwing;
+    // carrying the heart: both arms forward round it; the right one swings up for each throw
+    const hk = KB.pose.hold;
+    for (const [arm, e] of [[armL, HOLD_ARM_L], [armR, HOLD_ARM_R]]) {
+      arm.rotation.x += (e.x - arm.rotation.x) * hk; arm.rotation.y = e.y * hk; arm.rotation.z += (e.z - arm.rotation.z) * hk;
+    }
+    armL.position.copy(ARM_L_BASE);
+    if (kissAmt > 0.001) {
+      // The arm turns about a shoulder joint inside the sweater (a point on the sleeve's axis), so
+      // its root never pulls out of the body. At the mouth the sleeve stretches a touch from that
+      // joint so the paw lands on the middle of the lips, wherever the head is right now.
+      koala.updateMatrixWorld(true);
+      kissJ.set(0, KISS_JOINT_S, 0).applyQuaternion(sleeveL.quaternion).add(sleeveL.position);   // armL-local, unrotated
+      kissArm.subVectors(pawL.position, kissJ); const armLen = kissArm.length(); kissArm.normalize();
+      kissTgt.copy(KISS_LIPS); head.localToWorld(kissTgt); body.worldToLocal(kissTgt);
+      kissDir.subVectors(kissTgt, kissJb.addVectors(ARM_L_BASE, kissJ)); const reach = kissDir.length(); kissDir.normalize();
+      kissQ.setFromUnitVectors(kissArm, kissDir).slerp(kissQ2.setFromUnitVectors(kissArm, KISS_OUT_DIR), kissFling);
+      kissE.setFromQuaternion(kissQ);
+      armL.rotation.x += (kissE.x - armL.rotation.x) * kissAmt; armL.rotation.y += (kissE.y - armL.rotation.y) * kissAmt; armL.rotation.z += (kissE.z - armL.rotation.z) * kissAmt;
+      const f = 1 + (THREE.MathUtils.clamp(reach / armLen, 0.9, 1.2) - 1) * kissW * kissW;   // measured: about 3% at the lips, relaxing as it flings
+      sleeveL.scale.y = f;
+      sleeveL.position.sub(kissJ).multiplyScalar(f).add(kissJ);
+      pawL.position.sub(kissJ).multiplyScalar(f).add(kissJ);
+      kissJb.copy(kissJ).applyEuler(armL.rotation);                   // keep the joint where it is in the body
+      armL.position.addScaledVector(kissJb.sub(kissJ), -kissAmt);
+    }
+    if (KB.takeKissBurst()) {                                       // hearts burst from the flung paw and fill the screen
+      koala.updateMatrixWorld(true);
+      KissHearts.spawn(pawL.getWorldPosition(new THREE.Vector3()));
+    }
+    const tp = HeartBox.throwPose();
+    if (tp > 0) armR.rotation.x -= Math.sin(Math.PI * tp) * 1.1;
+    if (!(window.KOALA_DEBUG && KOALA_DEBUG.freeze)) { HeartBox.update(dt); KissHearts.update(dt); }   // (the debug stepper drives them while frozen)
 
     // wind: canopy, limbs, bushes and stems all read the same state
     updateWind(t);
@@ -3127,7 +3818,7 @@
     const hr = head.rotation;
     const headTurning = Math.abs(hr.x - lastHeadRot.x) + Math.abs(hr.y - lastHeadRot.y) + Math.abs(hr.z - lastHeadRot.z) > 0.002;
     lastHeadRot.copy(hr);
-    const koalaMoving = KB.moving() || Math.abs(bounce) > 0.002 || waveAmt > 0.01 || headTurning;
+    const koalaMoving = KB.moving() || Math.abs(bounce) > 0.002 || waveAmt > 0.01 || headTurning || HeartBox.moving();
     const worldTurning = Math.abs(yaw - lastShadowYaw) > 1e-4;
     lastShadowYaw = yaw;
     renderer.shadowMap.needsUpdate = (frameNo++ & 1) === 0 || koalaMoving || worldTurning;
