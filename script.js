@@ -251,9 +251,102 @@
 
   // ground
   const GRASS_SCALE = 1.5;                         // how far the lawn (ground, grass tufts, flowers) reaches; 1 = the original size
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(6.5 * GRASS_SCALE, 96), M.ground);
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -2.5; ground.receiveShadow = true;
+  // The lawn is a little island: patchy greens, a fine grass texture that also catches the light as relief,
+  // a rim that rolls over into an earthy side, a fringe of blades over the edge and a few pebbles near it.
+  // Its walkable top stays exactly flat at y -2.5 (every prop and koala spot stands on that), only the last
+  // half unit of the rim curves down.
+  const GROUND_R = 6.5 * GRASS_SCALE, LIP = 0.55, LIP_DROP = 0.28;
+  const hash2 = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const vnoise = (x, y) => {                                         // smooth value noise, 0..1
+    const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  const fbm = (x, y) => vnoise(x, y) * 0.55 + vnoise(x * 2.1 + 5.2, y * 2.1 + 1.3) * 0.3 + vnoise(x * 4.3 + 9.1, y * 4.3 + 7.7) * 0.15;
+  const lawnTex = (() => {                                           // tiling close-up of grass: light base, thousands of tiny blades
+    const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext('2d');
+    g.fillStyle = '#eef3e4'; g.fillRect(0, 0, S, S);
+    const tones = ['rgba(92,140,70,', 'rgba(120,165,85,', 'rgba(70,115,58,', 'rgba(170,200,120,', 'rgba(255,255,235,'];
+    for (let i = 0; i < 9000; i++) {
+      const x = Math.random() * S, y = Math.random() * S, l = 3 + Math.random() * 7, a = -Math.PI / 2 + (Math.random() - 0.5) * 1.1;
+      g.strokeStyle = tones[i % tones.length] + (0.18 + Math.random() * 0.3).toFixed(2) + ')'; g.lineWidth = 0.8 + Math.random() * 1.2;
+      for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {      // drawn wrapped, so the tile repeats seamlessly
+        if (x + ox < -12 || x + ox > S + 12 || y + oy < -12 || y + oy > S + 12) continue;
+        g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l); g.stroke();
+      }
+    }
+    for (let i = 0; i < 60; i++) {                                   // little clover clumps
+      const x = Math.random() * S, y = Math.random() * S;
+      g.fillStyle = 'rgba(80,130,62,0.35)';
+      for (let k = 0; k < 3; k++) { const a = k * 2.1 + Math.random(); g.beginPath(); g.arc(x + Math.cos(a) * 3, y + Math.sin(a) * 3, 2.6, 0, Math.PI * 2); g.fill(); }
+    }
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(7, 7); t.anisotropy = 4;
+    return t;
+  })();
+  const ground = (() => {
+    const geo = new THREE.RingGeometry(0, GROUND_R, 160, 44);
+    const pos = geo.attributes.position, col = [], cA = new THREE.Color(), base = new THREE.Color(0xa8c98a);
+    const light = new THREE.Color(0xc2dc9a), dark = new THREE.Color(0x86b06c), warm = new THREE.Color(0xb7c88a);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i), r = Math.hypot(x, y), wz = -y;   // (local y is world -z once laid flat)
+      const k = THREE.MathUtils.smoothstep(r, GROUND_R - LIP, GROUND_R);
+      pos.setZ(i, -LIP_DROP * k * k);                                 // only the rim rolls down
+      const n1 = fbm(x * 0.32 + 3, wz * 0.32 + 7), n2 = fbm(x * 1.1 + 11, wz * 1.1 + 2);
+      cA.copy(base).lerp(n1 > 0.5 ? light : dark, Math.min(1, Math.abs(n1 - 0.5) * 2.4));
+      cA.lerp(warm, Math.max(0, n2 - 0.62) * 1.6);                    // a few dry, sunnier spots
+      cA.multiplyScalar(0.93 + 0.12 * n2 - 0.1 * k);                  // fine mottling; the rolling rim a touch darker
+      col.push(cA.r, cA.g, cA.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: lawnTex, bumpMap: lawnTex, bumpScale: 0.025, vertexColors: true, roughness: 1 }));
+    m.rotation.x = -Math.PI / 2; m.position.y = -2.5; m.receiveShadow = true;
+    return m;
+  })();
   world.add(ground);
+  {
+    // earthy side under the rim: layered soil, a little uneven, tapering in
+    const SIDE_H = 1.5, sideGeo = new THREE.CylinderGeometry(GROUND_R, GROUND_R * 0.84, SIDE_H, 160, 6, true);
+    const sp = sideGeo.attributes.position;
+    for (let i = 0; i < sp.count; i++) {
+      const x = sp.getX(i), y = sp.getY(i), z = sp.getZ(i), a = Math.atan2(z, x), down = (SIDE_H / 2 - y) / SIDE_H;
+      const j = 1 + (vnoise(a * 6, y * 2) - 0.5) * 0.06 * down;      // lumpier further down; the top edge stays round to meet the lawn
+      sp.setX(i, x * j); sp.setZ(i, z * j);
+    }
+    sideGeo.computeVertexNormals();
+    const soil = (() => {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+      const g = c.getContext('2d');
+      const bands = ['#6b4a2e', '#7a5636', '#5e3f27', '#84603d', '#694629', '#553824'];
+      let y = 0; for (let i = 0; y < 256; i++) { const h = 22 + Math.random() * 30; g.fillStyle = bands[i % bands.length]; g.fillRect(0, y, 512, h + 2); y += h; }
+      for (let i = 0; i < 900; i++) {                                // grit and small stones
+        const x = Math.random() * 512, yy = 20 + Math.random() * 236, r = Math.random() < 0.08 ? 3 + Math.random() * 5 : 0.6 + Math.random() * 1.6;
+        g.fillStyle = Math.random() < 0.5 ? 'rgba(40,24,12,0.45)' : 'rgba(170,140,105,0.45)';
+        g.beginPath(); g.ellipse(x, yy, r * 1.3, r, 0, 0, Math.PI * 2); g.fill();
+      }
+      g.strokeStyle = 'rgba(60,38,20,0.6)'; g.lineWidth = 1.4;      // a few roots
+      for (let i = 0; i < 14; i++) { let x = Math.random() * 512, yy = 18 + Math.random() * 40; g.beginPath(); g.moveTo(x, yy); for (let k = 0; k < 5; k++) { x += (Math.random() - 0.5) * 22; yy += 8 + Math.random() * 10; g.lineTo(x, yy); } g.stroke(); }
+      const gr = g.createLinearGradient(0, 0, 0, 26); gr.addColorStop(0, '#5f8a45'); gr.addColorStop(1, 'rgba(95,138,69,0)');   // grass roots creeping over the top
+      g.fillStyle = gr; g.fillRect(0, 0, 512, 26);
+      const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.repeat.set(10, 1); t.anisotropy = 4;
+      return t;
+    })();
+    const side = new THREE.Mesh(sideGeo, new THREE.MeshStandardMaterial({ map: soil, bumpMap: soil, bumpScale: 0.04, roughness: 1 }));
+    side.position.y = -2.5 - LIP_DROP - SIDE_H / 2; side.receiveShadow = true;
+    world.add(side);
+    // a fringe of grass blades leaning out over the edge
+    const FR = 520, fringe = new THREE.InstancedMesh(new THREE.ConeGeometry(0.045, 1, 4).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: 0x86b468, roughness: 0.9 }), FR);
+    const o = new THREE.Object3D(), fc = new THREE.Color();
+    for (let i = 0; i < FR; i++) {
+      const a = i / FR * Math.PI * 2 + rand(-0.006, 0.006), r = GROUND_R - rand(0.02, 0.2);
+      o.position.set(Math.cos(a) * r, -2.5 - LIP_DROP * (0.85 + rand(0, 0.15)), Math.sin(a) * r);
+      o.rotation.set(0, -a, 0); o.rotateZ(-rand(0.5, 1.2));           // tipped outward, over the lip
+      o.scale.set(0.8, rand(0.12, 0.26), 0.8); o.updateMatrix(); fringe.setMatrixAt(i, o.matrix);
+      fringe.setColorAt(i, fc.setHSL(0.26 + rand(-0.03, 0.03), 0.36, 0.5 + rand(-0.06, 0.07)));
+    }
+    world.add(fringe);
+  }
   const patch = new THREE.Mesh(new THREE.CircleGeometry(2.6, 48), M.sun);
   patch.rotation.x = -Math.PI / 2; patch.scale.set(1.5, 1, 1);
   patch.position.set(-0.2, -2.49, 1.6); patch.receiveShadow = true;
@@ -297,6 +390,24 @@
     return lx > 0 || lz > 0 ? Math.hypot(Math.max(lx, 0), Math.max(lz, 0)) : Math.max(lx, lz);
   };
   const GRASS_OUTER = 5.2 * GRASS_SCALE;
+  {
+    // pebble clusters out near the rim, clear of the picnic, the heart box and the koala's routes
+    const peb = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), 60);
+    const o = new THREE.Object3D(), pc = new THREE.Color(); let n = 0;
+    for (let tries = 0; tries < 400 && n < 60; tries++) {
+      const a = rand(0, Math.PI * 2), r = rand(6.6, GROUND_R - LIP - 0.2), cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+      if (picnicGap(cx, cz) < 0.9 || boxGap(cx, cz) < 0.9) continue;
+      for (let k = 0, m = Math.floor(rand(3, 6)); k < m && n < 60; k++) {
+        const s = rand(0.06, 0.16);
+        o.position.set(cx + rand(-0.35, 0.35), -2.5 + s * 0.25, cz + rand(-0.35, 0.35));
+        o.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3)); o.scale.set(s * rand(1, 1.5), s * 0.55, s * rand(1, 1.4));
+        o.updateMatrix(); peb.setMatrixAt(n, o.matrix);
+        peb.setColorAt(n, pc.setHSL(0.09 + rand(-0.02, 0.03), 0.12, 0.62 + rand(-0.12, 0.1))); n++;
+      }
+      tries += 6;                                                       // clusters, not a sprinkle
+    }
+    peb.count = n; peb.castShadow = true; peb.receiveShadow = true; world.add(peb);
+  }
   // same thickness as before: tuft count grows with the ring area
   const GRASS_TUFTS = Math.round(130 * (GRASS_OUTER ** 2 - 1.8 ** 2) / (5.2 ** 2 - 1.8 ** 2));
   for (let i = 0; i < GRASS_TUFTS; i++) {
@@ -1692,6 +1803,15 @@
     BACK_ZOOM: 5.0,          // extra camera distance on the back side (front is 12.5+), eased in as the world turns (less on tall phones)
     BACK_LIFT: 1.0,          // on the back side the camera rises this much ...
     BACK_LOOK_DROP: 1.4,     // ... and looks this much lower, so the picnic in front of the tree is in frame
+    // side 2 must show the heart box on its left and the picnic on its right. Seen from there the world is
+    // turned 180°, so world x and z flip: these are the screen-left / screen-right edges (view x) and how close
+    // to the camera each edge comes (view z: the box's near corner, the carpet's near corner).
+    // On narrow screens (phones) the camera backs off and slides left until both fit; wide screens already do.
+    SIDE2_LEFT: -(HBOX.x + HBOX.d / 2) - 0.2,
+    SIDE2_LEFT_Z: -HBOX.z + HBOX.w / 2,
+    SIDE2_RIGHT: -(PICNIC.x - PICNIC.w * PICNIC.size / 2) + 0.15,
+    SIDE2_RIGHT_Z: -PICNIC.z + PICNIC.d * PICNIC.size / 2,
+    SIDE2_PORTRAIT_RAISE: 1.6,   // on tall phone screens the side-2 view moves up this much, so the island sits mid-screen, not high with empty space below
   };
   let side = 0;                                    // world yaw at the current side's centre: 0 = front, ±π = back (keeps counting, never wraps)
   let rawOff = 0, dragDx = 0;                      // unclamped pull away from the side centre / signed px dragged in this gesture
@@ -2695,6 +2815,14 @@
     const dist = Math.max(12.5, 3.9 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
     camera.userData.dist = dist;
     camera.userData.halfW = dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+    // side 2: far enough back that the box ... picnic span fits across the screen, then the smallest slide left
+    const tanW = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
+    const fitDist = ((CAM.SIDE2_RIGHT - CAM.SIDE2_LEFT) / tanW + CAM.SIDE2_LEFT_Z + CAM.SIDE2_RIGHT_Z) / 2;
+    const backDist = Math.max(dist + CAM.BACK_ZOOM * Math.min(1, camera.aspect), fitDist);
+    camera.userData.backDist = backDist;
+    camera.userData.backX = THREE.MathUtils.clamp(camTarget.x,
+      CAM.SIDE2_RIGHT - (backDist - CAM.SIDE2_RIGHT_Z) * tanW, CAM.SIDE2_LEFT + (backDist - CAM.SIDE2_LEFT_Z) * tanW) - camTarget.x;
+    camera.userData.backY = CAM.SIDE2_PORTRAIT_RAISE * THREE.MathUtils.clamp((0.9 - camera.aspect) / 0.45, 0, 1);   // tall screens: centre the island
     placeMailbox();
     camera.updateProjectionMatrix();
   }
@@ -3779,9 +3907,11 @@
 
     // camera: gentle drift + scroll parallax, blended with the branch close-up
     const backK = (1 - Math.cos(yaw)) / 2;                                    // 0 on the front, 1 on the back, eased through the swing
-    const d = camera.userData.dist + CAM.BACK_ZOOM * Math.min(1, camera.aspect) * backK;                   // a bit further back behind the tree
-    camPos.set(camTarget.x + pointer.x * 0.35, camTarget.y + 0.7 - pointer.y * 0.2 - scroll * 1.2 + CAM.BACK_LIFT * backK, d);
-    camLook.copy(camTarget); camLook.y -= scroll * 0.6 + CAM.BACK_LOOK_DROP * backK;
+    const d = THREE.MathUtils.lerp(camera.userData.dist, camera.userData.backDist, backK);   // further back behind the tree (enough to fit box + picnic)
+    const bx = camera.userData.backX * backK;                                  // phones: slide over so the heart box is in view too
+    const by = camera.userData.backY * backK;
+    camPos.set(camTarget.x + bx + pointer.x * 0.35, camTarget.y + 0.7 - pointer.y * 0.2 - scroll * 1.2 + CAM.BACK_LIFT * backK + by, d);
+    camLook.copy(camTarget); camLook.x += bx; camLook.y += by - scroll * 0.6 - CAM.BACK_LOOK_DROP * backK;
     if (zoomId && zoomP > 0) {
       const e = easeIO(zoomP);
       const F = world.localToWorld(tmp.copy(zoomFocus));
