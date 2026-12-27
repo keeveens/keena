@@ -7,14 +7,14 @@ window.KOALA_NOTES = {
 
   // Shown (the same one every time) when the koala is clicked. `image` is optional: use null for text only.
   message: {
-    text: 'K said he\’s having a Contemplatio state yesterday whenever he looked at every single of your photo, oh and also he said he is truly sorry for being asleep since he knew that you missed his charismatic voice last night! Keena thinks K is very weird…',
-    image: 'img/nabii.jpeg',
+    text: 'You looked like mee in this picture N! Keena is also lazy today and just want to sleep…',
+    image: 'img/nabiikoala.jpeg',
     imageAlt: 'Geeze',
   },
   // Bubble the koala shows when someone arrives. It disappears `seconds` after they first entered.
   // Use text: '' to turn it off.
   greeting: {
-    text: 'Grrrr…Its Saturday Already?! Keena is feeling sooo so sleepy today…',
+    text: 'Fireworks, Fireworks, Fireworks, Is it New Year Already? Or is it just Sunday…',
     seconds: 15,
   },
   bubbleColor: '#e6d3a8',   // fill colour of the speech bubble (text stays dark, so keep it light)
@@ -23,7 +23,7 @@ window.KOALA_NOTES = {
   // Background song. Drop your file into the /audio folder and point `src` at it.
   // Browsers only allow sound after the visitor's first click/tap, so it starts then.
   music: {
-    src: 'audio/song.mp3',   // '' (empty) = no music
+    src: 'audio/song2.mp3',   // '' (empty) = no music
     title: 'Japanese Denim -  Daniel Caesar',               // optional, shown as a tooltip on the speaker button
     volume: 0.5,            // 0 – 1
     loop: true,
@@ -34,11 +34,11 @@ window.KOALA_NOTES = {
   // and shows the message on a leaf-shaped card; closing zooms back out. `image` is optional (null = none).
   // Use {name} for the koala's name. Leave a branch out to show a friendly default.
   branches: {
-    top:       { title: 'Been Thinking About...',           text: 'I just saw a sentence from substack that i truly relate to. I believe the most intimate thing in the entire world is wanting someone when you\’re tired. Like i just had the longest day of my life and i dont want anyone beside me or talk to me except you, i just want you.', image : null },
-    rightHigh: { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    rightMid:  { title: 'You Have\'nt Answer Keena\'s Question!',          text: 'About the flowers.. She wants to plant more of your favorite flowers, could you tell me what are those flowers of your preferences? She\’d be happy to plant it!', image: null },
-    upperLeft: { title: 'Petrichor\'s',     text: 'Last night was cute! Your aunt was so funny HAHAHAHA. You do not have to carry any worry here aunty, I intend to love your niece with everything I have, and to grow into the kind of man who always makes her feel safe in it!', image: null },
-    leftTall:  { title: 'BRANCHED',      text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    top:       { title: 'BRANCHED',           text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image : null },
+    rightHigh: { title: 'I Miss Youuu',          text: 'I keep catching myself wanting to tell you about the smallest, most random things, only to remember I can\’t just turn to you and say them next to you right now. Welp, i guess i need the preferences so bad now HAHAHAHA', image: null },
+    rightMid:  { title: 'BRANCHED!',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    upperLeft: { title: 'BRANCHED',     text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    leftTall:  { title: 'Take Your Time!',      text: 'I hope you\’ll have a good slow sunday yaa sayaangg! Wish me a good luck for my barber thing later, its like a judgement day for me…', image: null },
     leftLow:   { title: 'BRANCHED',         text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
     lowBranch: { title: 'The napping branch', text: 'This sturdy branch holds Keena for up to twenty hours of sleep a day. It has never once complained.', image: null },
   },
@@ -98,15 +98,16 @@ window.KOALA_NOTES = {
     },
 
     // Front of the card: the picture, and the caption used on both the popup and the 3D card.
-    front: { image: 'img/sunset.png', alt: 'Keena the koala napping in a gum tree', caption: 'Orange Skies!' },
+    front: { image: 'img/theworld.jpeg', alt: 'Keena the koala napping in a gum tree', caption: 'Flip Me!' },
     readHint: 'click to read →',   // small line on the 3D card
 
     // Back of the card.
-    title: 'Sunsets Skies Are Just Something',
+    title: 'My Answer for Yesterday\’s Hard Question!',
     body: [
-      "There is a specific kind of stillness that arrives with an orange sunset, the kind that makes you instinctively slow down without knowing why.  Even as the light thins and the shadows stretch across the ground..",
-      "There is just something oddly comforting about watching the day leave like that, its like the day is completely sure of its own ending.",
-      "When you send that sunset photo, i immediately search a photo out of my gallery when im in Lombok looking at the similar one. Whenever i looked at those beautiful sunsets, i always picture myself seeing it next to you, while we can do a lot of things (talking our hearts out, opening gifts….just that).",
+      "What would I do if everyone in this world saw me the way that you see me right now?",
+      "Well I\'d probably be a little overwhelmed ofc bcuz I don\’t think the rest of the world deserves to know that version of me.  I think I\’d finally stop trying so hard to prove myself to the world, because I\’d know I\’m already seen clearly.",
+      "And tbh I don\’t think I even need the whole world to see me that way cuz there\’s something sacred about the fact that you\’re the one who really knows me, flaws and all, and still chooses to look at me with that kind of warmth. If I had to pick Id keep it just like this because the way you see me makes me feel completely safe, completely understood, and genuinely excited to keep becoming a better man for you.",
+      "As long as you keep looking at me like that, I already have everything I could ever ask for. I will just spend my life trying to live up to the guy you already think I am."
     ],
     
     links: [
