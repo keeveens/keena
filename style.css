@@ -55,6 +55,7 @@ body {
   position: absolute; border-radius: 50%; filter: blur(60px); opacity: .7;
   pointer-events: none;
 }
+.hero.sky .wash { display: none; }   /* the time-of-day sky replaces the soft washes */
 .wash-a { width: 46vw; height: 46vw; left: -8vw; bottom: -14vw; background: var(--mist); }
 .wash-b { width: 38vw; height: 38vw; right: -6vw; top: 8vh; background: #f5ecc7; opacity: .6; }
 
@@ -62,7 +63,7 @@ body {
   position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
   font-family: "Fraunces", serif; font-weight: 800;
   font-size: clamp(6rem, 24vw, 22rem); line-height: 1; letter-spacing: -.04em;
-  color: rgba(155, 148, 155, .16); user-select: none; pointer-events: none;
+  color: var(--giant, rgba(155, 148, 155, .16)); user-select: none; pointer-events: none;
   white-space: nowrap;
   will-change: transform;
 }
@@ -594,3 +595,16 @@ html, .pc-msg, .leaf-in { scrollbar-width: thin; scrollbar-color: var(--leaf) va
   .jc-t:not(.jc-base) { display: none; }
   .jc-base, .jc-glow::before { animation: none; opacity: .8; }
 }
+
+/* ---------- side 2: the Polaroid close-up ---------- */
+.hero.pl-open .bubble, .hero.pl-open .hint { visibility: hidden; }
+.pl-close {
+  position: absolute; top: clamp(76px, 11vh, 104px); right: clamp(16px, 4vw, 44px); z-index: 25;
+  width: 46px; height: 46px; border-radius: 50%; border: 1px solid rgba(255, 240, 220, .35);
+  background: rgba(30, 24, 34, .45); color: #fbefe0; font: 300 30px/1 "Nunito", system-ui, sans-serif;
+  display: grid; place-items: center; cursor: pointer; backdrop-filter: blur(6px);
+  animation: plIn .5s .5s ease both; transition: background .2s, transform .2s;
+}
+.pl-close:hover, .pl-close:focus-visible { background: rgba(60, 46, 62, .7); transform: scale(1.06); outline: none; }
+.pl-close[hidden] { display: none; }
+@keyframes plIn { from { opacity: 0; transform: scale(.8); } to { opacity: 1; transform: none; } }

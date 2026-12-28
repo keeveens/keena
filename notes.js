@@ -7,14 +7,14 @@ window.KOALA_NOTES = {
 
   // Shown (the same one every time) when the koala is clicked. `image` is optional: use null for text only.
   message: {
-    text: 'You looked like mee in this picture N! Keena is also lazy today and just want to sleep…',
-    image: 'img/nabiikoala.jpeg',
+    text: 'K Misses You…He said hat he keep seeing small things that reminds him of you, and it\'s making the distance feel a little louder today!',
+    image: 'img/her.jpeg',
     imageAlt: 'Geeze',
   },
   // Bubble the koala shows when someone arrives. It disappears `seconds` after they first entered.
   // Use text: '' to turn it off.
   greeting: {
-    text: 'Fireworks, Fireworks, Fireworks, Is it New Year Already? Or is it just Sunday…',
+    text: 'Keena is feeling well for a busy Monday, Keena has to plant more seeds that N & K Like…',
     seconds: 15,
   },
   bubbleColor: '#e6d3a8',   // fill colour of the speech bubble (text stays dark, so keep it light)
@@ -23,7 +23,7 @@ window.KOALA_NOTES = {
   // Background song. Drop your file into the /audio folder and point `src` at it.
   // Browsers only allow sound after the visitor's first click/tap, so it starts then.
   music: {
-    src: 'audio/song2.mp3',   // '' (empty) = no music
+    src: 'audio/song.mp3',   // '' (empty) = no music
     title: 'Japanese Denim -  Daniel Caesar',               // optional, shown as a tooltip on the speaker button
     volume: 0.5,            // 0 – 1
     loop: true,
@@ -35,11 +35,11 @@ window.KOALA_NOTES = {
   // Use {name} for the koala's name. Leave a branch out to show a friendly default.
   branches: {
     top:       { title: 'BRANCHED',           text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image : null },
-    rightHigh: { title: 'I Miss Youuu',          text: 'I keep catching myself wanting to tell you about the smallest, most random things, only to remember I can\’t just turn to you and say them next to you right now. Welp, i guess i need the preferences so bad now HAHAHAHA', image: null },
-    rightMid:  { title: 'BRANCHED!',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    rightHigh: { title: 'Hidden...',          text: 'There is something new on the other side of the tree, you should go check it hehehehe', image: null },
+    rightMid:  { title: 'Cuteness Overload!',          text: 'Whyy do you keep sending me cute videos i cant help but to picture myself to hug and kiss you right now! You\’re just too cute sayaang!', image: null },
     upperLeft: { title: 'BRANCHED',     text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    leftTall:  { title: 'Take Your Time!',      text: 'I hope you\’ll have a good slow sunday yaa sayaangg! Wish me a good luck for my barber thing later, its like a judgement day for me…', image: null },
-    leftLow:   { title: 'BRANCHED',         text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    leftTall:  { title: 'BRANCHED',      text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    leftLow:   { title: 'Dreaming About Me Already?!',         text: 'Dont Forget to Tell me about your dream later on okay? Im dead curious about it…well bcuz it is very rare for you!', image: null },
     lowBranch: { title: 'The napping branch', text: 'This sturdy branch holds Keena for up to twenty hours of sleep a day. It has never once complained.', image: null },
   },
 
@@ -98,16 +98,16 @@ window.KOALA_NOTES = {
     },
 
     // Front of the card: the picture, and the caption used on both the popup and the 3D card.
-    front: { image: 'img/theworld.jpeg', alt: 'Keena the koala napping in a gum tree', caption: 'Flip Me!' },
+    front: { image: 'img/doodle.jpg', alt: 'Keena the koala napping in a gum tree', caption: 'Flip Me!' },
     readHint: 'click to read →',   // small line on the 3D card
 
     // Back of the card.
-    title: 'My Answer for Yesterday\’s Hard Question!',
+    title: 'Do you Like the New Atmosphere here? Keena said She is so Happy!',
     body: [
-      "What would I do if everyone in this world saw me the way that you see me right now?",
-      "Well I\'d probably be a little overwhelmed ofc bcuz I don\’t think the rest of the world deserves to know that version of me.  I think I\’d finally stop trying so hard to prove myself to the world, because I\’d know I\’m already seen clearly.",
-      "And tbh I don\’t think I even need the whole world to see me that way cuz there\’s something sacred about the fact that you\’re the one who really knows me, flaws and all, and still chooses to look at me with that kind of warmth. If I had to pick Id keep it just like this because the way you see me makes me feel completely safe, completely understood, and genuinely excited to keep becoming a better man for you.",
-      "As long as you keep looking at me like that, I already have everything I could ever ask for. I will just spend my life trying to live up to the guy you already think I am."
+      "Now the atmosphere will change according to what time will you visit Keena, a little advice, try opening it at around 5-7 PM to see the sunsets with her! Oh and you should see the night skies here, its just as beautiful as you!",
+      "I know I just drop my unfiltered thoughts and random little updates in here without much of a filter, and I love sharing them with you, I just hope it doesn't ever feel like too much or repetitive on your end.",
+      "Random thought! i wanted to ask you something and hear your perspective, do you think public validation is ever actually needed in a relationship? Like I know what really matters is how we feel about each other in private, and I don't think a relationship needs to be performed for everyone else.  Still, I sometimes wonder if things like posting each other or letting people see you're proud to be together carry a certain weight.",
+      "So what's your take on that?"
     ],
     
     links: [
@@ -116,5 +116,21 @@ window.KOALA_NOTES = {
     ],
     signoff: 'With Love,',
     from: 'Keena the Koala',
+  },
+
+  // The Polaroid glued to the tree trunk (seen from the other side of the tree). Click it to see it up close.
+  //   image  : path to your photo (relative to index.html), e.g. 'img/us.jpg'; null = a placeholder. It is cropped to a square from the middle.
+  //   caption: the handwritten line on the white border
+  polaroid: {
+    image: "img/childhood.png",
+    caption: 'Vettlehelm',
+    alt: 'Vettlehelm',
+  },
+
+  // The koala's New Year party hat.
+  //   text: the golden script on the front of the hat. Put \n where you want the line break,
+  //         otherwise the first word goes on the top line and the rest below it.
+  partyHat: {
+    text: 'Happy New Year',
   },
 };

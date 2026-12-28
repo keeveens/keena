@@ -25,11 +25,12 @@
   renderer.shadowMap.autoUpdate = false;   // refreshed every other frame in frame()
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 580);   // far enough for the distant meadow hills and sky
   const camTarget = new THREE.Vector3(0.5, 0.7, 0);
 
   /* ---------- lights ---------- */
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb9d6a0, 0.55));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xb9d6a0, 0.55);   // colours/intensity follow the time of day (Sky)
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff4e0, 0.6);
   sun.position.set(-4, 8, 7);
   sun.castShadow = true;
@@ -374,6 +375,11 @@
   const dummy = new THREE.Object3D();
   // the envelope jar stands on the ground under the tip of the low branch (move it here)
   const JAR_POS = new THREE.Vector3(-2.15, -2.5, 0.95), JAR_SCALE = 1.4;
+  // the big clump of red roses on side 2, right of the picnic carpet as seen from there (world turned 180°, so screen right is world -x)
+  // scale: the whole clump (stems, blooms, leaves) is built at design size and blown up by this much
+  // centre, scale (built at design size, blown up by this much) and turn (π: the blooms lean toward the side-2 camera)
+  const ROSE_BED = { x: -5.3, z: -5.4, scale: 2.4, turn: Math.PI };
+  ROSE_BED.r = 0.55 * ROSE_BED.scale;
   // picnic on side 2: carpet centre, turn, design size (w × d) and how much it is scaled up (size). It lies just past the koala lane behind the tree, left of its hiding spot; the basket keeps clear of every walk.
   const PICNIC = { x: -1.0, z: -5.85, rot: Math.PI + 0.1, w: 3.0, d: 2.2, size: 1.5 };   // size 1.5: a 4.5 × 3.3 carpet the koala can sit on comfortably
   // wooden heart box on side 2 (its far left as seen from there): centre, turn (its front faces the picnic) and footprint w × d
@@ -397,6 +403,7 @@
     for (let tries = 0; tries < 400 && n < 60; tries++) {
       const a = rand(0, Math.PI * 2), r = rand(6.6, GROUND_R - LIP - 0.2), cx = Math.cos(a) * r, cz = Math.sin(a) * r;
       if (picnicGap(cx, cz) < 0.9 || boxGap(cx, cz) < 0.9) continue;
+      if (Math.hypot(cx - ROSE_BED.x, cz - ROSE_BED.z) < ROSE_BED.r + 0.75) continue;   // pebbles stay clear of the roses
       for (let k = 0, m = Math.floor(rand(3, 6)); k < m && n < 60; k++) {
         const s = rand(0.06, 0.16);
         o.position.set(cx + rand(-0.35, 0.35), -2.5 + s * 0.25, cz + rand(-0.35, 0.35));
@@ -421,6 +428,8 @@
     if (pg < 0.3) continue;                                // no grass through the picnic carpet
     const bg = boxGap(x, z);
     if (bg < 0.35) continue;                               // nor through the wooden box
+    const rg = Math.hypot(x - ROSE_BED.x, z - ROSE_BED.z);
+    if (rg < 0.45) continue;                               // nor right through the rose stems
     const n = 3 + (Math.random() * 3 | 0);
     for (let k = 0; k < n; k++) {
       const bk = grassBuckets[Math.random() * grassMats.length | 0];
@@ -876,7 +885,7 @@
     tulip: [[0xec7f97, 0xf8b4c0], [0xf9c74a, 0xffe58e], [0xf39a72, 0xfcc7a2], [0xb79be2, 0xd9c9f3]],
   };
   // keep-out circles [x, z, radius]: trunk, jar, the mailbox post (wide and narrow layouts), the celosia, the lilies
-  const KEEP_OUT = [[trunkBase.x, trunkBase.z, 1.25], [JAR_POS.x, JAR_POS.z, 0.85], [2.57, 1.44, 0.42], [2.02, 1.73, 0.42], [-4.25, 1.5, 0.95], ...LILIES.map(L => [...L.base, 0.3])];
+  const KEEP_OUT = [[trunkBase.x, trunkBase.z, 1.25], [JAR_POS.x, JAR_POS.z, 0.85], [2.57, 1.44, 0.42], [2.02, 1.73, 0.42], [-4.25, 1.5, 0.95], [ROSE_BED.x, ROSE_BED.z, ROSE_BED.r + 0.12], ...LILIES.map(L => [...L.base, 0.3])];
   const flowerSpots = [];
   const canPlant = (x, z) => Math.hypot(x, z) < 5.9 * GRASS_SCALE
     && (z > -1.7 || z < -5.3)                                                         // the koala strolls (and hides) behind the tree
@@ -928,6 +937,107 @@
     transformed.x += uDir.x * gb;
     transformed.z += uDir.y * gb;
     transformed.y -= abs(gb) * fh * 0.3;`);
+
+  /* red roses: a big clump on side 2, right of the picnic carpet (ROSE_BED) */
+  // One merged mesh like the other flora: every petal, leaf and stem shares a handful of geometries and one material.
+  {
+    // a cupped petal wrapped round the bloom's axis (+y) on its +z side; the top edge is rounded and
+    // the outer petals open out and roll back at the lip. uv.y runs base -> lip (for the colour).
+    const rosePetal = (span, r0, grow, height, open) => sheet(7, 6, (s, w, o) => {
+      const a = w * span * Math.pow(Math.sin(Math.PI * (0.12 + 0.7 * s)), 0.5);
+      const r = r0 + grow * s + open * Math.pow(s, 2.2) + open * 0.9 * Math.pow(Math.max(0, s - 0.7), 2);
+      o.set(Math.sin(a) * r, height * s - w * w * 0.22 * height * s * s * s - open * 0.45 * s * s * s, Math.cos(a) * r);
+    });
+    //            petal geometry                              count, base height, spiral turn, colour (heart -> lip)
+    const RINGS = [
+      { g: rosePetal(1.6, 0.01, 0.026, 0.14, -0.012), n: 3, y: 0.035, turn: 0.0, paint: fade(0x3e040e, 0x7c0c20) },   // tight heart, curling in
+      { g: rosePetal(1.45, 0.02, 0.04, 0.155, -0.004), n: 4, y: 0.025, turn: 0.5, paint: fade(0x46050f, 0x880e24) },
+      { g: rosePetal(1.3, 0.034, 0.054, 0.16, 0.03),   n: 5, y: 0.015, turn: 0.2, paint: fade(0x4e0712, 0x951128) },
+      { g: rosePetal(1.15, 0.044, 0.064, 0.15, 0.07),  n: 5, y: 0.005, turn: 0.9, paint: fade(0x560814, 0x9f142c) },
+      { g: rosePetal(1.0, 0.05, 0.07, 0.12, 0.13),     n: 5, y: -0.01, turn: 0.45, paint: fade(0x5c0a17, 0xa8172f) },   // guard petals, rolled back
+    ];
+    // pointed sepals: hanging down and out under a bloom, or hugging a bud upward
+    const sepalOpen = sheet(4, 2, (s, w, o) => { const wd = 0.024 * Math.pow(1 - s, 0.7); o.set(w * wd, -0.02 * s - 0.07 * s * s, 0.025 + 0.11 * s); });
+    const sepalBud = sheet(4, 2, (s, w, o) => { const wd = 0.026 * (1 - s * 0.9); o.set(w * wd, 0.015 + 0.13 * s, 0.035 + 0.02 * Math.sin(Math.PI * s) - 0.01 * s); });
+    const hipGeo = new THREE.SphereGeometry(1, 8, 6); hipGeo.scale(0.032, 0.036, 0.032);
+    // oval leaflet folded up along its midrib, growing out along +z
+    const leaflet = sheet(6, 3, (s, w, o) => { const wd = 0.048 * Math.pow(Math.sin(Math.PI * Math.min(1, s * 0.94 + 0.06)), 0.8); o.set(w * wd, 0.035 * s - 0.06 * s * s + Math.abs(w) * wd * 0.4, 0.14 * s); });
+    const thornGeo = new THREE.ConeGeometry(0.007, 0.028, 4); thornGeo.translate(0, 0.014, 0);
+    const STEM = fade(0x2a4f26, 0x3e6b33), LEAF = fade(0x2c5a2a, 0x558f42), SEPAL = fade(0x2f5c2b, 0x4c8040), THORN = flat(0x6a4a2a);
+    const roseBatch = floraBatch();
+
+    // offset from the bed's centre, stem height, lean (x, z: toward its camera is +z before the turn), size, open bloom or bud
+    const ROSES = [
+      [0.0, 0.0, 0.92, -0.06, 0.22, 1.0, true],
+      [-0.3, 0.16, 0.76, -0.28, 0.3, 0.92, true],
+      [0.28, -0.12, 0.84, 0.26, 0.14, 0.95, true],
+      [0.1, 0.34, 0.6, 0.14, 0.42, 0.86, true],
+      [-0.12, -0.24, 0.76, -0.14, 0.06, 0.7, false],
+      [0.4, 0.2, 0.62, 0.34, 0.3, 0.66, false],
+    ];
+    const tmp = new THREE.Vector3(), tan = new THREE.Vector3();
+    const S = ROSE_BED.scale;
+    const tc = Math.cos(ROSE_BED.turn), ts = Math.sin(ROSE_BED.turn);   // the layout (offsets and leans) turned to face its camera
+    ROSES.forEach(([dx0, dz0, h0, lx0, lz0, size0, open], ri) => {
+      const dx = (dx0 * tc + dz0 * ts) * S, dz = (dz0 * tc - dx0 * ts) * S, lx = lx0 * tc + lz0 * ts, lz = lz0 * tc - lx0 * ts, h = h0 * S, size = size0 * S;
+      const base = new THREE.Vector3(ROSE_BED.x + dx, 0, ROSE_BED.z + dz);
+      const tip = base.clone().add(new THREE.Vector3(lx * h, h, lz * h));
+      const curve = new THREE.QuadraticBezierCurve3(base.clone().setY(-0.04), base.clone().add(new THREE.Vector3(lx * h * 0.15, h * 0.55, lz * h * 0.15)), tip);
+      const stem = stemGeo(curve, 0.019 * S, 0.013 * S, 14, 8);
+      roseBatch.add(stem, NO_TURN, STEM, base); stem.dispose();
+      // a few thorns, and two or three leaves of three leaflets up the stem
+      for (let i = 0; i < 3; i++) {
+        const k = 0.2 + i * 0.22 + rand(-0.04, 0.04);
+        curve.getPointAt(k, tmp); curve.getTangentAt(k, tan);
+        const side = new THREE.Vector3(Math.cos(ri * 2 + i * 2.3), 0.35, Math.sin(ri * 2 + i * 2.3));
+        roseBatch.add(thornGeo, mat4(tmp, aim(side), S), THORN, base);
+      }
+      const leaves = h0 > 0.65 ? 3 : 2;
+      for (let i = 0; i < leaves; i++) {
+        const k = 0.28 + i * (0.42 / leaves) + rand(-0.03, 0.03), a = ri * 1.7 + i * 2.5 + rand(-0.3, 0.3);
+        curve.getPointAt(k, tmp);
+        const ls = rand(0.85, 1.1) * (open ? 1 : 0.85) * S;
+        roseBatch.add(leaflet, mat4(tmp, spinY(a), ls), LEAF, base, null, 0.4);
+        roseBatch.add(leaflet, mat4(tmp, spinY(a + 0.75).multiply(new THREE.Quaternion().setFromAxisAngle(Z, 0.3)), ls * 0.78), LEAF, base, null, 0.4);
+        roseBatch.add(leaflet, mat4(tmp, spinY(a - 0.75).multiply(new THREE.Quaternion().setFromAxisAngle(Z, -0.3)), ls * 0.78), LEAF, base, null, 0.4);
+      }
+      // the head nods a little further than the stem leans, so the spiral of petals shows toward the viewer
+      const dir = new THREE.Vector3(lx * 1.25, 1, lz * 1.25).normalize(), spin = ri * 1.3, head = size * 0.85;
+      roseBatch.add(hipGeo, mat4(tip, aim(dir), head), SEPAL, base, tip.y);
+      if (open) {
+        for (let i = 0; i < 5; i++) roseBatch.add(sepalOpen, mat4(tip, aim(dir, spin + 0.3 + i * Math.PI * 0.4), head), SEPAL, base, tip.y);
+        for (const R of RINGS) {
+          const at = tip.clone().addScaledVector(dir, R.y * head);
+          for (let i = 0; i < R.n; i++) roseBatch.add(R.g, mat4(at, aim(dir, spin + R.turn + i * Math.PI * 2 / R.n), head * rand(0.95, 1.05)), R.paint, base, tip.y, 0.5);
+        }
+      } else {                                               // a closed bud: the two inner rings, wrapped by upright sepals
+        for (let r = 0; r < 2; r++) {
+          const R = RINGS[r], at = tip.clone().addScaledVector(dir, R.y * head);
+          for (let i = 0; i < R.n; i++) roseBatch.add(R.g, mat4(at, aim(dir, spin + R.turn + i * Math.PI * 2 / R.n), head), R.paint, base, tip.y);
+        }
+        for (let i = 0; i < 5; i++) roseBatch.add(sepalBud, mat4(tip, aim(dir, spin + i * Math.PI * 0.4), head), SEPAL, base, tip.y);
+      }
+    });
+    // the gentle wind of the grass, slowed for the tall stems; blooms ride their stem tips, leaves flutter
+    const roseMesh = roseBatch.mesh('rose', `
+      float rh = aSway.x, rp = aSway.y * 0.9 + aSway.z * 0.6;
+      // ===== WINDY WEATHER: START (turned off, kept for later) =====
+      // float rw = sin(uTime * 2.8 - rp) * 0.6 + sin(uTime * 4.6 - rp * 1.7) * 0.4;
+      // ===== WINDY WEATHER: END =====
+      // ===== SUNNY WEATHER: START (active) =====
+      float rw = sin(uTime * 0.9 - rp) * 0.6 + sin(uTime * 1.5 - rp * 1.7) * 0.4;
+      // ===== SUNNY WEATHER: END =====
+      float rb = (uWind * 0.45 + rw * (0.07 + uWind * 0.14)) * rh * rh * ${(0.3 / ROSE_BED.scale).toFixed(3)};   // big stems: a slow, grand bend like the lilies
+      float rf = sin(uTime * 2.3 - rp * 2.0 + position.y * 4.0) * aSway.w * (0.006 + uWind * 0.014);
+      transformed += normal * rf;
+      transformed.x += uDir.x * rb;
+      transformed.z += uDir.y * rb;
+      transformed.y -= abs(rb) * rh * 0.3;`);
+    [...RINGS.map(R => R.g), sepalOpen, sepalBud, hipGeo, leaflet, thornGeo].forEach(g => g.dispose());
+    roseMesh.geometry.computeBoundingBox();
+    ROSE_BED.minX = roseMesh.geometry.boundingBox.min.x;   // its far right edge as seen from side 2 (used by the side-2 framing)
+    ROSE_BED.minZ = roseMesh.geometry.boundingBox.min.z;   // its point nearest the side-2 camera
+  }
 
   /* ---------- picnic on side 2 (behind the tree): gingham carpet, wicker basket of fruit, koala cookies ----------
      It sits past the koala's walking lane and hiding spot, so its strolls never cross it.
@@ -1461,52 +1571,314 @@
     ears.push({ ear, sx, baseZ: ear.rotation.z });
   }
 
-  /* ---------- christmas hat (soft, fuzzy, matches the koala's blob style) ---------- */
-  const hatRed = new THREE.MeshStandardMaterial({ color: 0xe23b32, roughness: 0.95, bumpMap: fuzz, bumpScale: 0.16 });
-  const hatWhite = new THREE.MeshStandardMaterial({ color: 0xfdfbf6, roughness: 1, bumpMap: fuzz, bumpScale: 0.25 });
+  /* ---------- New Year party hat: glitter cone, gold band, feather boa, plume + brooch, chin strap ---------- */
+  // The script on the front comes from notes.js -> partyHat.text ("\n" picks the line break).
+  const NY_HAT = Object.assign({ text: 'Happy New Year' }, N.partyHat || {});
   const hat = new THREE.Group();
-  hat.position.set(0.02, 0.74, 0.02);
-  hat.rotation.set(0.1, 0, 0.12);          // sits upright, tilted a touch so the tip flops to the right
+  hat.position.set(0.02, 0.85, 0.04);
+  hat.rotation.set(0.07, 0, -0.15);        // perched a touch towards the koala's left (screen right); the plume curls further out
   head.add(hat);
+  const hatPlume = new THREE.Group();       // the feathers swing on their own: wind + hops, see updateHat()
+  const HAT_PLUME_Z = -0.5;               // the whole plume leans out to the side
+  let hatGlowMat = null;
   {
-    // cone that droops sideways: a cylinder bent along its height
-    const H = 1.75, BR = 0.74, segs = 32;
-    const bendAt = t => ({ x: t * t * 1.15, y: 1 - t * t * 0.38, z: t * t * 0.12 });
-    const cone = new THREE.CylinderGeometry(0.07, BR, H, 36, segs, true);
-    cone.translate(0, H / 2, 0);
-    const p = cone.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i), t = y / H;
-      const b = bendAt(t);
-      // puffy dome near the base, then the tip flops over to the side
-      const swell = 1 + Math.sin(Math.min(1, t * 1.5) * Math.PI) * 0.14;
-      p.setX(i, p.getX(i) * swell + b.x);
-      p.setZ(i, p.getZ(i) * swell * 0.88 + b.z);
-      p.setY(i, y * b.y);
+    const H = 1.32, BR = 0.48, TR = 0.028;
+    const V3 = THREE.Vector3;
+    // many small copies of one geometry -> one mesh (one draw call)
+    const merge = parts => {
+      const pos = [], nor = [], uvs = [], idx = [], v = new V3(), nm = new THREE.Matrix3();
+      for (const [geo, m] of parts) {
+        const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv, base = pos.length / 3;
+        nm.getNormalMatrix(m);
+        for (let i = 0; i < p.count; i++) {
+          v.fromBufferAttribute(p, i).applyMatrix4(m); pos.push(v.x, v.y, v.z);
+          v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
+          uvs.push(uv.getX(i), uv.getY(i));
+        }
+        for (let i = 0; i < geo.index.count; i++) idx.push(geo.index.getX(i) + base);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      g.setIndex(idx);
+      return g;
+    };
+    const mtx = (x, y, z, sx, sy, sz, q) => new THREE.Matrix4().compose(new V3(x, y, z), q || new THREE.Quaternion(), new V3(sx, sy, sz));
+
+    // --- cone: midnight-navy glitter, gold + silver sparkles, star specks and the golden script ---
+    // canvas top = the tip; u 0.5 = the front (thetaStart = PI)
+    const CW = 2048, CH = 1024;
+    const coneC = document.createElement('canvas'); coneC.width = CW; coneC.height = CH;
+    const glowC = document.createElement('canvas'); glowC.width = CW / 2; glowC.height = CH / 2;
+    const sparks = [];
+    for (let i = 0; i < 1300; i++) sparks.push([Math.random() * CW, Math.random() * CH, rand(0.7, 2.2), Math.random() < 0.55, Math.random()]);
+    const specks = [];
+    for (let i = 0; i < 70; i++) specks.push([Math.random() * CW, Math.random() * (CH - 120), rand(5, 11), Math.random() < 0.6]);
+    const grain = [];
+    for (let i = 0; i < 9000; i++) grain.push([Math.random() * CW, Math.random() * CH, Math.random()]);
+    const starPath = (g, x, y, r) => {               // 4-point twinkle
+      g.beginPath();
+      for (let k = 0; k < 8; k++) {
+        const a = k * Math.PI / 4 - Math.PI / 2, rr = k % 2 ? r * 0.22 : r;
+        g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      }
+      g.closePath();
+    };
+    const lines = String(NY_HAT.text || '').includes('\n')
+      ? String(NY_HAT.text).split('\n').slice(0, 2)
+      : (() => { const w = String(NY_HAT.text || '').trim().split(/\s+/); return w.length > 1 ? [w[0], w.slice(1).join(' ')] : [w[0] || '']; })();
+    const drawHat = () => {
+      const g = coneC.getContext('2d'), e = glowC.getContext('2d');
+      const bg = g.createLinearGradient(0, 0, 0, CH);
+      bg.addColorStop(0, '#060a1f'); bg.addColorStop(0.55, '#0c1538'); bg.addColorStop(1, '#0a1230');
+      g.fillStyle = bg; g.fillRect(0, 0, CW, CH);
+      for (const [x, y, k] of grain) {                // the glitter "body": tiny flakes of lighter navy
+        g.fillStyle = k < 0.5 ? 'rgba(70,96,170,.55)' : k < 0.85 ? 'rgba(28,40,90,.9)' : 'rgba(150,170,230,.45)';
+        g.fillRect(x, y, 2, 2);
+      }
+      e.fillStyle = '#000'; e.fillRect(0, 0, CW / 2, CH / 2);
+      for (const [x, y, r, gold, k] of sparks) {
+        const c = gold ? (k < 0.5 ? '#ffd877' : '#f2b94a') : (k < 0.5 ? '#f4f7ff' : '#c9d3ea');
+        g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+        e.fillStyle = c; e.globalAlpha = 0.35 + k * 0.65; e.beginPath(); e.arc(x / 2, y / 2, Math.max(0.6, r / 2), 0, 7); e.fill();
+      }
+      e.globalAlpha = 1;
+      for (const [x, y, r, gold] of specks) {
+        const c = gold ? '#ffe29a' : '#ffffff';
+        g.save(); g.shadowColor = c; g.shadowBlur = r; g.fillStyle = c; starPath(g, x, y, r); g.fill(); g.restore();
+        e.fillStyle = c; starPath(e, x / 2, y / 2, r / 2); e.fill();
+      }
+      // golden script. The cone is narrower near the top, so each line is stretched sideways by
+      // (canvas px per unit across) / (canvas px per unit up) at its own height to keep the letters round.
+      const font = s => `${s}px "Great Vibes", "Segoe Script", "Brush Script MT", cursive`;
+      const rows = lines.length > 1 ? [[lines[0], 548], [lines[1], 708]] : [[lines[0], 640]];
+      for (const [txt, y] of rows) {
+        if (!txt) continue;
+        const v = 1 - y / CH, r = BR * (1 - v) + TR * v, circ = 2 * Math.PI * r;
+        const sx = (CW / circ) / (CH / H);
+        const maxW = (CW * 0.3) / sx;                 // stays within about +-55 deg of the front
+        let size = 150;
+        g.font = font(size);
+        while (g.measureText(txt).width > maxW && size > 40) { size -= 6; g.font = font(size); }
+        const tw = g.measureText(txt).width;
+        const paint = (ctx, s, glow) => {
+          ctx.save(); ctx.translate(CW / 2 * s, y * s); ctx.scale(sx, 1);
+          ctx.font = font(size * s); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          const gr = ctx.createLinearGradient(0, -size * 0.5 * s, 0, size * 0.5 * s);
+          gr.addColorStop(0, '#fff4c4'); gr.addColorStop(0.45, '#f1c55a'); gr.addColorStop(1, '#b07a1e');
+          if (!glow) { ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(25,14,2,.75)'; ctx.strokeText(txt, 0, 0); ctx.shadowColor = 'rgba(255,205,90,.65)'; ctx.shadowBlur = 14; }
+          ctx.fillStyle = gr; ctx.fillText(txt, 0, 0);
+          // swirls on both sides of the line
+          ctx.strokeStyle = gr; ctx.lineWidth = (glow ? 3 : 5) * s; ctx.lineCap = 'round';
+          for (const d of [-1, 1]) {
+            const x0 = d * (tw / 2 + 14) * s;
+            ctx.beginPath(); ctx.moveTo(x0, 8 * s);
+            ctx.bezierCurveTo(x0 + d * 40 * s, 30 * s, x0 + d * 70 * s, -10 * s, x0 + d * 48 * s, -26 * s);
+            ctx.bezierCurveTo(x0 + d * 30 * s, -38 * s, x0 + d * 18 * s, -14 * s, x0 + d * 34 * s, -8 * s);
+            ctx.stroke();
+          }
+          ctx.restore();
+        };
+        paint(g, 1, false);
+        paint(e, 0.5, true);
+      }
+      coneTex.needsUpdate = true; glowTex.needsUpdate = true;
+    };
+    const coneTex = new THREE.CanvasTexture(coneC); coneTex.anisotropy = 8;
+    const glowTex = new THREE.CanvasTexture(glowC); glowTex.anisotropy = 4;
+    drawHat();
+    // the script font arrives late (its stylesheet loads async): keep asking for a while, redraw once it's in
+    const waitFont = n => document.fonts.load('80px "Great Vibes"').then(f => { if (f.length) drawHat(); else if (n < 30) setTimeout(() => waitFont(n + 1), 500); }, () => {});
+    if (document.fonts && document.fonts.load) waitFont(0);
+    const coneMat = new THREE.MeshStandardMaterial({
+      map: coneTex, emissive: 0xffffff, emissiveMap: glowTex, emissiveIntensity: 0.55, roughness: 0.3, metalness: 0.2,
+    });
+    hatGlowMat = coneMat;
+    const coneGeo = new THREE.CylinderGeometry(TR, BR, H, 40, 4, true, Math.PI, Math.PI * 2);
+    coneGeo.translate(0, H / 2, 0);
+    const cone = new THREE.Mesh(coneGeo, coneMat);
+    cone.castShadow = true;
+    hat.add(cone);
+
+    // --- shimmering gold glitter band at the bottom edge ---
+    const bandC = document.createElement('canvas'); bandC.width = 512; bandC.height = 64;
+    {
+      const g = bandC.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 0, 64);
+      gr.addColorStop(0, '#f8dc8a'); gr.addColorStop(0.5, '#d6a23e'); gr.addColorStop(1, '#a87522');
+      g.fillStyle = gr; g.fillRect(0, 0, 512, 64);
+      for (let i = 0; i < 1400; i++) {
+        const k = Math.random();
+        g.fillStyle = k < 0.3 ? '#fff6d2' : k < 0.6 ? '#ffe08a' : k < 0.85 ? '#b8862c' : '#8a5e18';
+        g.fillRect(Math.random() * 512, Math.random() * 64, rand(1, 2.6), rand(1, 2.6));
+      }
     }
-    cone.computeVertexNormals();
-    const coneM = new THREE.Mesh(cone, hatRed);
-    coneM.castShadow = true;
-    hat.add(coneM);
-    // fluffy brim: a soft core ring + puffs, like the ear rims
-    const RX = 0.84, RZ = 0.74;
-    const core = new THREE.Mesh(new THREE.TorusGeometry(1, 0.17, 14, 48), hatWhite);
-    core.rotation.x = Math.PI / 2; core.scale.set(RX, RZ, 1.05);
-    core.position.y = 0.06; core.castShadow = true;
-    hat.add(core);
-    for (let i = 0; i < 26; i++) {
-      const a = (i / 26) * Math.PI * 2;
-      const s = rand(0.15, 0.2);
-      blob(hatWhite, s, s * 0.95, s, Math.cos(a) * RX * 1.03, 0.06 + rand(-0.04, 0.05), Math.sin(a) * RZ * 1.03, hat, sphereLo);
+    const bandTex = new THREE.CanvasTexture(bandC); bandTex.wrapS = THREE.RepeatWrapping; bandTex.repeat.set(3, 1);
+    const bandMat = new THREE.MeshStandardMaterial({ map: bandTex, emissive: 0xffffff, emissiveMap: bandTex, emissiveIntensity: 0.28, roughness: 0.32, metalness: 0.45 });
+    const BAND_LO = 0.1, BAND_HI = 0.24, rAt = h => BR + (TR - BR) * (h / H);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(rAt(BAND_HI) + 0.02, rAt(BAND_LO) + 0.022, BAND_HI - BAND_LO, 40, 1, true), bandMat);
+    band.position.y = (BAND_LO + BAND_HI) / 2;
+    hat.add(band);
+    for (const [h, rr] of [[BAND_LO, 0.022], [BAND_HI, 0.02]]) {        // rolled gold edges
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(rAt(h) + rr, 0.016, 6, 40), bandMat);
+      ring.rotation.x = Math.PI / 2; ring.position.y = h;
+      hat.add(ring);
     }
-    // pompom at the drooping tip
-    const tb = bendAt(1), tip = new THREE.Vector3(tb.x + 0.04, H * tb.y - 0.02, tb.z);
-    const pom = new THREE.Group(); pom.position.copy(tip); hat.add(pom);
-    blob(hatWhite, 0.24, 0.24, 0.24, 0, 0, 0, pom, sphereMid);
-    for (let i = 0; i < 14; i++) {
-      const v = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(0.2);
-      blob(hatWhite, 0.09, 0.09, 0.09, v.x, v.y, v.z, pom, sphereLo);
+
+    // --- thick fluffy cream boa around the brim: round puffs + feathery tufts, merged ---
+    const boaMat = new THREE.MeshStandardMaterial({ color: 0xf8f0dc, roughness: 1, bumpMap: fuzz, bumpScale: 0.3 });
+    const boaParts = [], q = new THREE.Quaternion(), eu = new THREE.Euler();
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * Math.PI * 2 + rand(-0.05, 0.05), s = rand(0.13, 0.17), r = BR + 0.06;
+      boaParts.push([sphereLo, mtx(Math.cos(a) * r, 0.05 + rand(-0.025, 0.025), Math.sin(a) * r, s, s * 0.85, s)]);
     }
+    for (let i = 0; i < 16; i++) {                 // inner row fills the gap against the cone
+      const a = (i / 16) * Math.PI * 2 + 0.2, s = rand(0.1, 0.12), r = BR - 0.02;
+      boaParts.push([sphereLo, mtx(Math.cos(a) * r, 0.1, Math.sin(a) * r, s, s * 0.8, s)]);
+    }
+    for (let i = 0; i < 30; i++) {                 // tufts: long soft wisps that point out and droop a little
+      const a = (i / 30) * Math.PI * 2 + rand(-0.1, 0.1), r = BR + 0.12;
+      eu.set(rand(-0.35, 0.15), -a + Math.PI / 2, rand(-0.3, 0.3), 'YXZ'); q.setFromEuler(eu);
+      boaParts.push([sphereLo, mtx(Math.cos(a) * r, 0.03 + rand(-0.04, 0.04), Math.sin(a) * r, 0.065, 0.06, rand(0.15, 0.2), q)]);
+    }
+    const boa = new THREE.Mesh(merge(boaParts), boaMat);
+    boa.castShadow = true;
+    hat.add(boa);
+
+    // --- plume at the tip: fanning cream / champagne / blush feathers curling to the side ---
+    const featherC = document.createElement('canvas'); featherC.width = 128; featherC.height = 512;
+    {
+      const g = featherC.getContext('2d');
+      g.lineCap = 'round';
+      g.fillStyle = 'rgba(255,255,255,.9)';
+      g.beginPath(); g.moveTo(64, 500);
+      for (let y = 500; y >= 10; y -= 10) { const t = 1 - (y - 10) / 490; g.lineTo(64 - Math.sin(Math.PI * Math.pow(t, 0.75)) * 40, y); }
+      for (let y = 10; y <= 500; y += 10) { const t = 1 - (y - 10) / 490; g.lineTo(64 + Math.sin(Math.PI * Math.pow(t, 0.75)) * 40, y); }
+      g.fill();
+      for (let y = 470; y > 14; y -= 3) {              // barbs out of the spine, slanting towards the tip
+        const t = 1 - (y - 14) / 456;                   // 0 base -> 1 tip
+        const w = Math.sin(Math.PI * Math.pow(t, 0.75)) * 58 * (0.8 + Math.random() * 0.3) + 4;
+        for (const d of [-1, 1]) {
+          g.strokeStyle = `rgba(255,255,255,${0.55 + Math.random() * 0.45})`;
+          g.lineWidth = rand(2, 3.4);
+          g.beginPath(); g.moveTo(64, y);
+          g.quadraticCurveTo(64 + d * w * 0.5, y - 10, 64 + d * w, y - 22 - Math.random() * 10);
+          g.stroke();
+        }
+      }
+      for (let i = 0; i < 60; i++) {                   // downy fluff at the base
+        g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5;
+        const y = rand(430, 505), d = rand(-1, 1);
+        g.beginPath(); g.moveTo(64, y); g.lineTo(64 + d * rand(15, 40), y - rand(5, 30)); g.stroke();
+      }
+      g.strokeStyle = 'rgba(232,220,196,1)'; g.lineWidth = 4;     // the quill
+      g.beginPath(); g.moveTo(64, 508); g.quadraticCurveTo(62, 260, 64, 12); g.stroke();
+    }
+    const featherTex = new THREE.CanvasTexture(featherC);
+    const featherMat = c => new THREE.MeshStandardMaterial({ color: c, map: featherTex, alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.9, emissive: c, emissiveIntensity: 0.1 });
+    const FM = { cream: featherMat(0xfff1d6), champ: featherMat(0xeac27c), blush: featherMat(0xf29aa6) };
+    const featherGeo = (L, W, curl) => sheet(8, 2, (s, w, o) => o.set(w * W * 0.5 + curl * s * s * L, s * L * 0.92, w * w * 0.035 - s * s * 0.04));
+    hatPlume.position.set(0, H - 0.02, 0);
+    hatPlume.rotation.z = HAT_PLUME_Z;
+    hat.add(hatPlume);
+    // [lean (rad, + = to the koala's right / screen left), forward tilt, length, width, curl, colour]
+    const FEATHERS = [
+      [0.3, -0.35, 0.46, 0.26, 0.4, 'champ'], [0.0, -0.3, 0.6, 0.3, 0.5, 'cream'], [-0.38, -0.38, 0.64, 0.3, 0.6, 'blush'],
+      [-0.78, -0.25, 0.6, 0.28, 0.55, 'champ'], [-1.12, -0.3, 0.5, 0.26, 0.45, 'cream'],
+      [0.15, 0.22, 0.5, 0.27, 0.45, 'blush'], [-0.2, 0.28, 0.62, 0.3, 0.55, 'champ'], [-0.58, 0.3, 0.58, 0.29, 0.58, 'cream'],
+      [-0.95, 0.18, 0.48, 0.26, 0.5, 'blush'],
+    ];
+    for (const [lean, tilt, L, W, curl, c] of FEATHERS) {
+      const f = new THREE.Mesh(featherGeo(L, W, curl), FM[c]);
+      f.rotation.set(tilt, rand(-0.25, 0.25), lean, 'XZY');
+      f.position.y = -0.04;
+      hatPlume.add(f);
+    }
+
+    // --- sparkling gold star brooch with a pearl gem, pinned at the base of the plume ---
+    const star = new THREE.Shape();
+    for (let k = 0; k < 10; k++) {
+      const a = Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 0.05 : 0.115;
+      k ? star.lineTo(Math.cos(a) * r, Math.sin(a) * r) : star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    const starGeo = new THREE.ExtrudeGeometry(star, { depth: 0.025, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.012, bevelSegments: 1, curveSegments: 1 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf3c04a, roughness: 0.25, metalness: 0.75, emissive: 0x7a5410, emissiveIntensity: 0.55 });
+    const brooch = new THREE.Group();
+    brooch.position.set(0, H - 0.06, TR + 0.055);
+    brooch.rotation.set(-0.12, 0, 0.18);
+    hat.add(brooch);
+    brooch.add(new THREE.Mesh(starGeo, goldMat));
+    for (let k = 0; k < 5; k++) {                   // tiny gold beads between the points: a star-flower
+      const a = Math.PI / 2 + (k + 0.5) * Math.PI * 2 / 5;
+      blob(goldMat, 0.022, 0.022, 0.022, Math.cos(a) * 0.075, Math.sin(a) * 0.075, 0.035, brooch, sphereLo);
+    }
+    const pearl = blob(new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.18, metalness: 0.05, emissive: 0x3a3630, emissiveIntensity: 0.6 }),
+      0.04, 0.04, 0.03, 0, 0, 0.055, brooch, sphereMid);
+    pearl.castShadow = false;
+
+    // --- chin strap: thin cream ribbon from inside the brim, behind the ears and blush, under the chin ---
+    hat.updateMatrix();
+    const shell = (v, off) => {                     // project onto the head ellipsoid, then lift off the fur
+      v.multiplyScalar(1 / Math.sqrt((v.x / HA) ** 2 + (v.y / HB) ** 2 + (v.z / HC) ** 2));
+      const n = new V3(v.x / HA ** 2, v.y / HB ** 2, v.z / HC ** 2).normalize();
+      v.addScaledVector(n, off);
+      return n;
+    };
+    const route = [];
+    for (const sx of [-1, 1]) {
+      const side = [
+        new V3(sx * (BR - 0.08), 0.03, -0.1).applyMatrix4(hat.matrix),   // inside the brim, under the boa
+        new V3(sx * 0.78, 0.66, -0.46),             // behind the ear
+        new V3(sx * 1.14, 0.1, -0.3),
+        new V3(sx * 1.0, -0.4, 0.44),              // down the side of the cheek, just outside the blush
+        new V3(sx * 0.58, -0.76, 0.5),             // under the muzzle, clear of it
+      ];
+      if (sx < 0) route.push(...side); else route.push(...side.reverse());
+      if (sx < 0) route.push(new V3(0, -0.88, 0.47));  // snug under the chin
+    }
+    const curve = new THREE.CatmullRomCurve3(route.map(p => { shell(p, 0.03); return p; }), false, 'centripetal');
+    const SEG = 110, RW = 0.045, sp = [], sn = [], si = [];
+    const pts = curve.getSpacedPoints(SEG), nrm = pts.map(p => shell(p, 0.032));
+    for (let i = 0; i <= SEG; i++) {
+      const tng = pts[Math.min(SEG, i + 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize();
+      const sd = new V3().crossVectors(tng, nrm[i]).normalize();
+      const n = nrm[i];
+      for (const k of [-1, 1]) { sp.push(pts[i].x + sd.x * RW * k, pts[i].y + sd.y * RW * k, pts[i].z + sd.z * RW * k); sn.push(n.x, n.y, n.z); }
+      if (i < SEG) { const a = i * 2; si.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    const strapGeo = new THREE.BufferGeometry();
+    strapGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+    strapGeo.setAttribute('normal', new THREE.Float32BufferAttribute(sn, 3));
+    strapGeo.setIndex(si);
+    const strap = new THREE.Mesh(strapGeo, new THREE.MeshStandardMaterial({ color: 0xf4ecdc, roughness: 0.55, side: THREE.DoubleSide }));
+    head.add(strap);
+  }
+  // secondary motion for the plume: a damped spring pushed by the breeze and by how the head moves
+  // (it dips as the koala launches, flicks up on the way down, trails behind when it walks)
+  const hatSpring = { z: 0, vz: 0, x: 0, vx: 0, prev: null };
+  const hatPos = new THREE.Vector3(), hatVel = new THREE.Vector3(), hatQ = new THREE.Quaternion();
+  function updateHat(dt, t) {
+    if (hatGlowMat) hatGlowMat.emissiveIntensity = 0.5 + Math.sin(t * 2.3) * 0.07 + Math.sin(t * 5.1) * 0.03;
+    if (reduceMotion || !(dt > 0)) return;
+    hat.getWorldPosition(hatPos);
+    if (hatSpring.prev) hatVel.copy(hatPos).sub(hatSpring.prev).divideScalar(dt).clampLength(0, 10);
+    else { hatSpring.prev = new THREE.Vector3(); hatVel.set(0, 0, 0); }
+    hatSpring.prev.copy(hatPos);
+    hat.getWorldQuaternion(hatQ);
+    hatVel.applyQuaternion(hatQ.invert());          // into the hat's own frame
+    const s = windAt(hatPos.x, t - 0.1);
+    const fl = Math.sin(t * 2.2) * 0.6 + Math.sin(t * 3.7 + 1.3) * 0.4;
+    const clamp = THREE.MathUtils.clamp;
+    const tz = clamp(-hatVel.y * 0.07 + hatVel.x * 0.05, -0.5, 0.5) - wind.dir.x * s * 0.14 - fl * 0.05 * (0.35 + s);
+    const tx = clamp(-hatVel.z * 0.05, -0.35, 0.35) + Math.sin(t * 1.7 + 0.6) * 0.03 * (0.35 + s);
+    const K = 70, C = 7;
+    for (let k = 0, h = Math.min(dt, 0.05) / 2; k < 2; k++) {
+      hatSpring.vz += (K * (tz - hatSpring.z) - C * hatSpring.vz) * h; hatSpring.z += hatSpring.vz * h;
+      hatSpring.vx += (K * (tx - hatSpring.x) - C * hatSpring.vx) * h; hatSpring.x += hatSpring.vx * h;
+    }
+    hatPlume.rotation.z = HAT_PLUME_Z + hatSpring.z;
+    hatPlume.rotation.x = hatSpring.x;
   }
 
   // koala materials: squash targets
@@ -1803,14 +2175,16 @@
     BACK_ZOOM: 5.0,          // extra camera distance on the back side (front is 12.5+), eased in as the world turns (less on tall phones)
     BACK_LIFT: 1.0,          // on the back side the camera rises this much ...
     BACK_LOOK_DROP: 1.4,     // ... and looks this much lower, so the picnic in front of the tree is in frame
-    // side 2 must show the heart box on its left and the picnic on its right. Seen from there the world is
+    // side 2 must show the heart box on its left and the picnic and roses on its right. Seen from there the world is
     // turned 180°, so world x and z flip: these are the screen-left / screen-right edges (view x) and how close
-    // to the camera each edge comes (view z: the box's near corner, the carpet's near corner).
+    // to the camera each edge comes (view z: the box's near corner, the carpet's near corner, the roses' nearest point).
     // On narrow screens (phones) the camera backs off and slides left until both fit; wide screens already do.
     SIDE2_LEFT: -(HBOX.x + HBOX.d / 2) - 0.2,
     SIDE2_LEFT_Z: -HBOX.z + HBOX.w / 2,
     SIDE2_RIGHT: -(PICNIC.x - PICNIC.w * PICNIC.size / 2) + 0.15,
     SIDE2_RIGHT_Z: -PICNIC.z + PICNIC.d * PICNIC.size / 2,
+    SIDE2_ROSES: -ROSE_BED.minX + 0.2,   // the rose clump past the carpet (a little margin for its sway)
+    SIDE2_ROSES_Z: -ROSE_BED.minZ,
     SIDE2_PORTRAIT_RAISE: 1.6,   // on tall phone screens the side-2 view moves up this much, so the island sits mid-screen, not high with empty space below
   };
   let side = 0;                                    // world yaw at the current side's centre: 0 = front, ±π = back (keeps counting, never wraps)
@@ -1825,7 +2199,7 @@
   const wheelLog = [];
   // swing to the other side; dir = +1 / -1 is the way the user pulled (the world keeps turning that way)
   function startFlip(dir) {
-    if (flip.on) return;
+    if (flip.on || Polaroid.active()) return;
     const to = side + (dir || 1) * Math.PI;
     side = to; rawOff = 0; yawTarget = to;
     if (dragging) { dragging = false; canvas.classList.remove('dragging'); dragMoved = Infinity; }   // fingers still down are ignored until lifted
@@ -1849,13 +2223,16 @@
   }
   let allHit = null, hoverBranch = null;
   function pickAt(clientX, clientY) {
-    allHit = allHit || pcHit.concat(jarHit, branchHit, boxHit, meshesForRay);
+    allHit = allHit || pcHit.concat(jarHit, branchHit, boxHit, Polaroid.hit, meshesForRay);
     const r = canvas.getBoundingClientRect();
     ndc.set(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const h = ray.intersectObjects(allHit, false)[0];
+    const hs = ray.intersectObjects(allHit, false);
+    let h = hs[0];
+    if (h && h.object.userData.polaroid && !Polaroid.visibleHit(ray, h.distance)) h = hs.find(x => !x.object.userData.polaroid);   // behind the trunk from the front
     if (!h) return null;
     const o = h.object;
+    if (o.userData.polaroid) return { kind: 'polaroid', hit: h };
     if (o.userData.branchId) return { kind: 'branch', id: o.userData.branchId, hit: h };
     if (o.userData.heartBox) return { kind: 'box', hit: h };
     if (o.userData.mailbox) return { kind: 'pc', hit: h };
@@ -1865,17 +2242,18 @@
   window.addEventListener('pointermove', e => {
     pushPointer(e);
     if (!dragging && e.target === canvas) {
-      const pk = zoomId || JR.mode !== 'idle' ? null : pickAt(e.clientX, e.clientY);
+      const pk = zoomId || JR.mode !== 'idle' || Polaroid.active() ? null : pickAt(e.clientX, e.clientY);
       pcHover = !!pk && pk.kind === 'pc';
       jarHover = !!pk && pk.kind === 'jar';
       hoverBranch = pk && pk.kind === 'branch' ? pk.id : null;
       HeartBox.setHover(!!pk && pk.kind === 'box');
-      canvas.style.cursor = zoomId ? 'zoom-out' : pk ? (pk.kind === 'box' && !HeartBox.clickable() ? '' : 'pointer') : '';
+      Polaroid.setHover(!!pk && pk.kind === 'polaroid');
+      canvas.style.cursor = zoomId || Polaroid.active() ? 'zoom-out' : pk ? (pk.kind === 'box' && !HeartBox.clickable() ? '' : 'pointer') : '';
     }
     if (pts.has(e.pointerId)) pts.set(e.pointerId, e.clientX);
     if (dragging && pts.has(e.pointerId)) {
       const x = avgX(), dx = x - lastX; lastX = x;
-      if (!flip.on && !zoomId && JR.mode === 'idle') {
+      if (!flip.on && !zoomId && JR.mode === 'idle' && !Polaroid.active()) {
         dragMoved += Math.abs(dx); dragDx += dx;
         rawOff += dx * CAM.DRAG_SPEED;
         yawTarget = side + sideRubber(rawOff);
@@ -1905,7 +2283,7 @@
     // a fast flick (still moving when let go) flips to the other side
     const now = performance.now(), a = moveLog[0], z = moveLog[moveLog.length - 1];
     const v = a && z[0] > a[0] && now - z[0] < 80 ? (z[1] - a[1]) / (z[0] - a[0]) : 0;
-    if (!zoomId && JR.mode === 'idle' && Math.abs(v) > CAM.FLIP_VELOCITY && Math.abs(dragDx) > CAM.FLIP_MIN_DRAG) { startFlip(Math.sign(v)); return; }
+    if (!zoomId && JR.mode === 'idle' && !Polaroid.active() && Math.abs(v) > CAM.FLIP_VELOCITY && Math.abs(dragDx) > CAM.FLIP_MIN_DRAG) { startFlip(Math.sign(v)); return; }
     if (dragMoved < 6 && Math.hypot(e.clientX - downX, e.clientY - downY) < 8) tapAt(e);
   }
   canvas.addEventListener('pointerup', endDrag);
@@ -1916,7 +2294,7 @@
   // trackpad: a two-finger horizontal swipe turns the view the same way; a fast or far one flips sides.
   // Vertical scrolling is left alone so the page still scrolls.
   canvas.addEventListener('wheel', e => {
-    if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) || zoomId || JR.mode !== 'idle') return;
+    if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY) || zoomId || JR.mode !== 'idle' || Polaroid.active()) return;
     e.preventDefault();                            // also stops the browser's swipe-to-go-back
     const now = performance.now(), gap = now - wheelLast;
     wheelLast = now;
@@ -1935,11 +2313,13 @@
   }, { passive: false });
 
   function tapAt(e) {
+    if (Polaroid.active()) { Polaroid.close(); return; }   // a click anywhere puts the photo back
     if (zoomId) { closeBranch(); return; }
     if (JR.mode !== 'idle') return;
     const pk = pickAt(e.clientX, e.clientY);
     if (!pk) return;
     if (pk.kind === 'box') { HeartBox.click(); return; }
+    if (pk.kind === 'polaroid') { Polaroid.open(); return; }
     if (pk.kind === 'pc') { openPostcardFx(); return; }
     if (pk.kind === 'jar') { openJar(); return; }
     if (pk.kind === 'branch') { openBranch(pk.id); return; }
@@ -2054,7 +2434,7 @@
     const toPx = v => ({ x: (v.x * 0.5 + 0.5) * r.width, y: (-v.y * 0.5 + 0.5) * r.height });
     head.getWorldPosition(bTmp);
     const hc = toPx(hTmp.copy(bTmp).project(camera));
-    const top = toPx(hTmp.set(bTmp.x, bTmp.y + 2.05, bTmp.z).project(camera));   // clears the ears and the hat
+    const top = toPx(hTmp.set(bTmp.x, bTmp.y + 2.05, bTmp.z).project(camera));   // clears the ears and the party hat
     const rad = Math.abs(toPx(hTmp.set(bTmp.x + 1.45, bTmp.y, bTmp.z).project(camera)).x - hc.x);
     const w = bubbleBox.offsetWidth, h = bubbleBox.offsetHeight;
     let x = THREE.MathUtils.clamp(top.x, w / 2 + 8, r.width - w / 2 - 8), y = top.y, side = false;
@@ -2815,19 +3195,814 @@
     const dist = Math.max(12.5, 3.9 / (Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect));
     camera.userData.dist = dist;
     camera.userData.halfW = dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
-    // side 2: far enough back that the box ... picnic span fits across the screen, then the smallest slide left
+    // side 2: far enough back that the box ... picnic ... roses span fits across the screen, then the smallest slide left
     const tanW = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camera.aspect;
-    const fitDist = ((CAM.SIDE2_RIGHT - CAM.SIDE2_LEFT) / tanW + CAM.SIDE2_LEFT_Z + CAM.SIDE2_RIGHT_Z) / 2;
+    const RIGHTS = [[CAM.SIDE2_RIGHT, CAM.SIDE2_RIGHT_Z], [CAM.SIDE2_ROSES, CAM.SIDE2_ROSES_Z]];
+    const fitDist = Math.max(...RIGHTS.map(([r, rz]) => ((r - CAM.SIDE2_LEFT) / tanW + CAM.SIDE2_LEFT_Z + rz) / 2));
     const backDist = Math.max(dist + CAM.BACK_ZOOM * Math.min(1, camera.aspect), fitDist);
     camera.userData.backDist = backDist;
     camera.userData.backX = THREE.MathUtils.clamp(camTarget.x,
-      CAM.SIDE2_RIGHT - (backDist - CAM.SIDE2_RIGHT_Z) * tanW, CAM.SIDE2_LEFT + (backDist - CAM.SIDE2_LEFT_Z) * tanW) - camTarget.x;
+      Math.max(...RIGHTS.map(([r, rz]) => r - (backDist - rz) * tanW)), CAM.SIDE2_LEFT + (backDist - CAM.SIDE2_LEFT_Z) * tanW) - camTarget.x;
     camera.userData.backY = CAM.SIDE2_PORTRAIT_RAISE * THREE.MathUtils.clamp((0.9 - camera.aspect) / 0.45, 0, 1);   // tall screens: centre the island
     placeMailbox();
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize);
   resize();
+
+  /* ---------- meadow backdrop + sky that follows the time of day in Jakarta (Asia/Jakarta, WIB) ----------
+     The sky gradient is painted on the hero behind the canvas (so the giant name stays between sky and scene)
+     and its horizon line is moved to where the 3D horizon falls each frame. The rolling hills and valley live in
+     `world`, so they turn with a swipe; sun, moon, clouds, birds, balloon and stars are placed by screen position
+     (above the horizon) so they stay in frame on any screen shape. Nothing here casts shadows.
+     States: morning 06:00-10:59, afternoon 11:00-16:59, evening 17:00-18:00, night 18:01-05:59.
+     Debug: ?time=morning|afternoon|evening|night, or KOALA_TIME.set('night') / KOALA_TIME.set(null) in the console. */
+  const Sky = (() => {
+    const STATES = ['morning', 'afternoon', 'evening', 'night'];
+    const BLEND_S = 4;                 // seconds to cross-fade when the time of day changes
+    const RECHECK_MS = 30000;          // how often the Jakarta clock is read again
+    const PAL = {
+      //           sky top     upper       lower      horizon    haze (fog / below horizon)
+      morning:   { top: 0x8cc4ee, mid: 0xbcdcf1, low: 0xfbe3cc, hor: 0xffd8b4, haze: 0xf2dcc6, giant: 'rgba(150,118,108,.15)',
+                   hemiSky: 0xfff0e0, hemiGround: 0xb9d6a0, hemiI: 0.56, sun: 0xffe2bf, sunI: 0.66, rim: 0xffe0c4, rimI: 0.42,
+                   cloud: 0xfff4ec, cloudE: 0x8a6a5c },
+      afternoon: { top: 0x4f9fe6, mid: 0x86c1f0, low: 0xc6e3f7, hor: 0xecf6fb, haze: 0xdcebf0, giant: 'rgba(255,255,255,.24)',
+                   hemiSky: 0xffffff, hemiGround: 0xb9d6a0, hemiI: 0.58, sun: 0xfff6e6, sunI: 0.70, rim: 0xd6ebff, rimI: 0.5,
+                   cloud: 0xffffff, cloudE: 0x7c8a9c },
+      evening:   { top: 0x5a4c92, mid: 0xbb6a98, low: 0xf08868, hor: 0xffc068, haze: 0xeea47a, giant: 'rgba(255,228,206,.18)',
+                   hemiSky: 0xffd6c2, hemiGround: 0xb0b888, hemiI: 0.46, sun: 0xffb46e, sunI: 0.80, rim: 0xff9450, rimI: 0.95,
+                   cloud: 0xffc9a4, cloudE: 0xb05a5a },
+      night:     { top: 0x0c1332, mid: 0x18234f, low: 0x2c386a, hor: 0x4a5386, haze: 0x2b345e, giant: 'rgba(205,214,255,.10)',
+                   hemiSky: 0x9fb2ec, hemiGround: 0x45566a, hemiI: 0.52, sun: 0xbcccff, sunI: 0.36, rim: 0x8fa8ff, rimI: 0.5,
+                   cloud: 0x5a6692, cloudE: 0x1c2446 },
+    };
+    // where the sun sits per state: ndc x, height as a fraction of horizon -> top edge, size as a fraction of screen height
+    const SUN = {
+      morning:   { x: 0.80,  f: 0.40, s: 0.078, core: 0xffe2a0, glow: 0xffb070, on: 1 },
+      afternoon: { x: -0.80, f: 0.84, s: 0.068, core: 0xfffbe8, glow: 0xfff0b8, on: 1 },
+      evening:   { x: 0.78,  f: 0.24, s: 0.140, core: 0xffb347, glow: 0xff7a3c, on: 1 },
+      night:     { x: 0.78,  f: -0.3, s: 0.10,   core: 0xffb347, glow: 0xff7a3c, on: 0 },
+    };
+    const MOON = { x: 0.80, f: 0.70, s: 0.085 };
+
+    /* ----- clock ----- */
+    let fmtJ = null;
+    try { fmtJ = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); } catch (e) { fmtJ = null; }
+    function jakartaMinutes() {
+      if (fmtJ) {
+        let h = 0, m = 0;
+        for (const p of fmtJ.formatToParts(new Date())) { if (p.type === 'hour') h = +p.value; else if (p.type === 'minute') m = +p.value; }
+        return (h % 24) * 60 + m;
+      }
+      return Math.floor((Date.now() / 60000 + 7 * 60) % 1440);   // fallback: WIB is UTC+7, no daylight saving
+    }
+    function stateAt(min) {
+      if (min >= 6 * 60 && min < 11 * 60) return 'morning';
+      if (min >= 11 * 60 && min < 17 * 60) return 'afternoon';
+      if (min >= 17 * 60 && min <= 18 * 60) return 'evening';
+      return 'night';
+    }
+    const q = new URLSearchParams(location.search).get('time');
+    let forced = STATES.includes(q) ? q : null;
+    let current = forced || stateAt(jakartaMinutes());
+    const w = STATES.map(s => (s === current ? 1 : 0));          // blend weights, eased towards the current state
+    function recheck() { current = forced || stateAt(jakartaMinutes()); }
+    setInterval(recheck, RECHECK_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck(); });
+    window.KOALA_TIME = {
+      set(name) { forced = STATES.includes(name) ? name : null; recheck(); return current; },
+      get state() { return current; },
+      get jakarta() { const m = jakartaMinutes(); return `${String(m / 60 | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; },
+    };
+
+    /* ----- shared bits ----- */
+    const col = {};                                                 // palette fields as THREE.Color, per state
+    for (const s of STATES) {
+      col[s] = {};
+      for (const k in PAL[s]) if (typeof PAL[s][k] === 'number' && !/I$/.test(k)) col[s][k] = new THREE.Color(PAL[s][k]);
+      col[s].sunCore = new THREE.Color(SUN[s].core); col[s].sunGlow = new THREE.Color(SUN[s].glow);
+    }
+    const mixC = (key, out) => {
+      out.setRGB(0, 0, 0);
+      STATES.forEach((s, i) => { if (w[i]) { const c = col[s][key]; out.r += c.r * w[i]; out.g += c.g * w[i]; out.b += c.b * w[i]; } });
+      return out;
+    };
+    const mixN = (get) => STATES.reduce((a, s, i) => a + get(s) * w[i], 0);
+
+    function glowTexture() {
+      const s = 128, c = document.createElement('canvas');
+      c.width = c.height = s;
+      const g = c.getContext('2d');
+      const r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+      r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.25, 'rgba(255,255,255,.55)');
+      r.addColorStop(0.6, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = r; g.fillRect(0, 0, s, s);
+      return new THREE.CanvasTexture(c);
+    }
+    const glowTex = glowTexture();
+    const glowSprite = (color, opacity) => new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+    }));
+
+    // the whole meadow (hills, haze, sky objects) is laid out at this scale: the side-2 phone camera sits up to ~51 back
+    const MS = 1.45;
+    /* ----- fog: only reaches the far meadow (the island is always nearer than FOG_NEAR, even on phones) ----- */
+    const FOG_NEAR = 50 * MS, FOG_FAR = 240 * MS;
+    scene.fog = new THREE.Fog(PAL[current].haze, FOG_NEAR, FOG_FAR);
+
+    /* ----- valley floor + layered rolling hills (in `world`, so they turn with the view) ----- */
+    const VALLEY_Y = -10.5 * MS;
+    const meadow = new THREE.Group();
+    world.add(meadow);
+    const valley = new THREE.Mesh(new THREE.CircleGeometry(330 * MS, 64), new THREE.MeshLambertMaterial({ color: 0x8dba6e }));
+    valley.rotation.x = -Math.PI / 2; valley.position.y = VALLEY_Y;
+    meadow.add(valley);
+
+    // periodic 1D noise round the ring (integer frequencies, so it closes up seamlessly)
+    function ringNoise(seed) {
+      const terms = [];
+      let s = seed * 9301 + 49297;
+      const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+      for (const [k, a] of [[2, 0.5], [3, 0.35], [5, 0.25], [8, 0.16], [13, 0.1], [21, 0.06]]) terms.push([k, a, rnd() * Math.PI * 2]);
+      const norm = terms.reduce((a, t) => a + t[1], 0);
+      return th => terms.reduce((a, [k, amp, ph]) => a + amp * Math.sin(k * th + ph), 0) / norm;   // about -1..1
+    }
+    const HILLS = [
+      { r0: 52,  r1: 84,  lo: -5, hi: 2.2, seed: 3, c: 0x8fc06c, top: 0xb4d488 },
+      { r0: 74,  r1: 118, lo: -2, hi: 5.5, seed: 7, c: 0x86b670, top: 0xaacd8a },
+      { r0: 104, r1: 158, lo: 1,  hi: 10,  seed: 11, c: 0x8db488, top: 0xa9c99c },
+      { r0: 146, r1: 220, lo: 5,  hi: 18,  seed: 17, c: 0x9db8a6, top: 0xb4cdb8 },
+    ];
+    const hillMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    const ridgeAt = [];                                             // per ring: (theta, t) -> height, for placing trees
+    HILLS.forEach(H => { H.r0 *= MS; H.r1 *= MS; H.lo *= MS; H.hi *= MS; });   // listed at scale 1
+    HILLS.forEach((H, hi) => {
+      const SEG = 220, ROWS = 10, n = ringNoise(H.seed);
+      const h = (th, t) => {
+        const ridge = H.lo + (H.hi - H.lo) * (0.5 + 0.5 * n(th));
+        const hump = Math.pow(Math.sin(Math.PI * t), 0.75);
+        return VALLEY_Y + (ridge - VALLEY_Y) * hump;
+      };
+      ridgeAt.push((th, t) => h(th, t));
+      const pos = [], cols = [], idx = [];
+      const cBase = new THREE.Color(H.c), cTop = new THREE.Color(H.top), cc = new THREE.Color();
+      for (let j = 0; j <= ROWS; j++) {
+        const t = j / ROWS, r = H.r0 + (H.r1 - H.r0) * t;
+        for (let i = 0; i <= SEG; i++) {
+          const th = i / SEG * Math.PI * 2, y = h(th, t);
+          pos.push(Math.cos(th) * r, y, Math.sin(th) * r);
+          const k = THREE.MathUtils.clamp((y - VALLEY_Y) / (H.hi - VALLEY_Y), 0, 1);
+          cc.copy(cBase).lerp(cTop, k * k);
+          cols.push(cc.r, cc.g, cc.b);
+        }
+      }
+      for (let j = 0; j < ROWS; j++) for (let i = 0; i < SEG; i++) {
+        const a = j * (SEG + 1) + i, b = a + SEG + 1;
+        idx.push(a, a + 1, b, a + 1, b + 1, b);
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, hillMat);
+      m.renderOrder = -2 - hi;
+      meadow.add(m);
+    });
+    // round little trees dotted over the two nearest hill rows
+    {
+      const N = 90, TREE = new THREE.InstancedMesh(sphereLo, new THREE.MeshLambertMaterial({ color: 0x5f9a52 }), N);
+      const m4 = new THREE.Matrix4(), qq = new THREE.Quaternion(), sv = new THREE.Vector3(), pv = new THREE.Vector3();
+      let s = 4242;
+      const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+      let k = 0;
+      while (k < N) {
+        const ring = rnd() < 0.6 ? 0 : 1, H = HILLS[ring];
+        const cx = rnd() * Math.PI * 2, group = 2 + (rnd() * 4 | 0);
+        for (let g = 0; g < group && k < N; g++, k++) {
+          const th = cx + (rnd() - 0.5) * 0.06, t = 0.25 + rnd() * 0.5, r = H.r0 + (H.r1 - H.r0) * t;
+          const sz = (ring ? 1.1 : 0.8) * (0.8 + rnd() * 0.6) * MS;
+          pv.set(Math.cos(th) * r, ridgeAt[ring](th, t) + sz * 0.35, Math.sin(th) * r);
+          sv.set(sz, sz * (1.1 + rnd() * 0.4), sz);
+          TREE.setMatrixAt(k, m4.compose(pv, qq, sv));
+        }
+      }
+      TREE.instanceMatrix.needsUpdate = true;
+      meadow.add(TREE);
+    }
+
+    /* ----- sky rig: objects placed by screen position every frame ----- */
+    const rig = new THREE.Group();
+    scene.add(rig);
+
+    // sun: glowing core + halo + wide glow
+    const sunCoreMat = new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, fog: false });
+    const sunG = new THREE.Group();
+    const sunCore = new THREE.Mesh(sphereMid, sunCoreMat);
+    const sunHalo = glowSprite(0xffffff, 0.75), sunWide = glowSprite(0xffffff, 0.4);
+    sunHalo.scale.setScalar(2.9); sunWide.scale.setScalar(7.5);
+    sunG.add(sunWide, sunHalo, sunCore);
+    rig.add(sunG);
+
+    // crescent moon (extruded) + soft glow
+    const crescent = new THREE.Shape();
+    for (let i = 0; i <= 24; i++) { const a = -Math.PI / 2 + Math.PI * i / 24; crescent.lineTo(Math.cos(a), Math.sin(a)); }
+    const RI = Math.sqrt(1.25), AI = Math.atan2(1, 0.5);
+    for (let i = 1; i < 24; i++) { const a = AI - 2 * AI * i / 24; crescent.lineTo(-0.5 + RI * Math.cos(a), RI * Math.sin(a)); }
+    const moonGeo = new THREE.ExtrudeGeometry(crescent, { depth: 0.22, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.06, bevelSegments: 3, curveSegments: 6 });
+    moonGeo.center();
+    const moonMat = new THREE.MeshStandardMaterial({ color: 0xfff1c2, emissive: 0xffe39a, emissiveIntensity: 0.75, roughness: 0.6, transparent: true, fog: false });
+    const moonG = new THREE.Group();
+    const moonMesh = new THREE.Mesh(moonGeo, moonMat);
+    const moonGlow = glowSprite(0xdfe6ff, 0.55);
+    moonGlow.scale.setScalar(4.6);
+    moonG.add(moonGlow, moonMesh);
+    rig.add(moonG);
+
+    // stars: twinkling points drawn straight in screen space (behind everything), plus a few chunky 3D stars
+    const STAR_N = 150;
+    const sPos = new Float32Array(STAR_N * 3), sTw = new Float32Array(STAR_N * 3);
+    for (let i = 0; i < STAR_N; i++) {
+      sPos[i * 3] = Math.random() * 2.1 - 1.05; sPos[i * 3 + 1] = Math.random() * 2.1 - 1.05;
+      sTw[i * 3] = Math.random() * 6.28; sTw[i * 3 + 1] = 0.6 + Math.random() * 2.2; sTw[i * 3 + 2] = 2 + Math.random() * Math.random() * 5;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(sPos, 3));
+    starGeo.setAttribute('tw', new THREE.BufferAttribute(sTw, 3));
+    const starMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false,
+      uniforms: { uTime: { value: 0 }, uHor: { value: 0 }, uOpacity: { value: 0 }, uPR: { value: renderer.getPixelRatio() } },
+      vertexShader: `
+        attribute vec3 tw; uniform float uTime, uHor, uOpacity, uPR; varying float vA;
+        void main() {
+          float k = 0.5 + 0.5 * sin(uTime * tw.y + tw.x);
+          vA = uOpacity * (0.35 + 0.65 * k) * smoothstep(uHor + 0.03, uHor + 0.3, position.y);
+          gl_Position = vec4(position.xy, 0.99999, 1.0);
+          gl_PointSize = tw.z * uPR * (0.75 + 0.5 * k);
+        }`,
+      fragmentShader: `
+        varying float vA;
+        void main() {
+          vec2 p = gl_PointCoord * 2.0 - 1.0;
+          float core = smoothstep(1.0, 0.0, length(p));
+          float spark = max(0.0, 1.0 - abs(p.x) * 5.0) * max(0.0, 1.0 - abs(p.y)) + max(0.0, 1.0 - abs(p.y) * 5.0) * max(0.0, 1.0 - abs(p.x));
+          gl_FragColor = vec4(1.0, 0.97, 0.88, vA * min(1.0, core * core + spark * 0.5));
+        }`,
+    });
+    const stars = new THREE.Points(starGeo, starMat);
+    stars.frustumCulled = false; stars.renderOrder = -10;
+    scene.add(stars);
+    const starShape = new THREE.Shape();
+    for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i & 1 ? 0.45 : 1; starShape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r); }
+    const star3Geo = new THREE.ExtrudeGeometry(starShape, { depth: 0.25, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.08, bevelSegments: 1 });
+    star3Geo.center();
+    const star3Mat = new THREE.MeshBasicMaterial({ color: 0xfff2c8, transparent: true, fog: false });
+    const bigStars = [];
+    for (let i = 0; i < 9; i++) {
+      const m = new THREE.Mesh(star3Geo, star3Mat);
+      m.userData = { x: -0.9 + 1.8 * (i + Math.random() * 0.7) / 9, f: 0.35 + Math.random() * 0.6, s: 0.011 + Math.random() * 0.008, ph: Math.random() * 6.28, sp: 0.7 + Math.random() * 1.6, spin: (Math.random() - 0.5) * 0.4 };
+      rig.add(m); bigStars.push(m);
+    }
+
+    // clouds: puffy blob clusters, one shared tinted material
+    const cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x7c8a9c, transparent: true, fog: false });
+    const clouds = [];
+    for (let i = 0; i < 6; i++) {
+      const g = new THREE.Group();
+      const puffs = 5 + (Math.random() * 3 | 0);
+      for (let p = 0; p < puffs; p++) {
+        const u = p / (puffs - 1) - 0.5;
+        const r = 0.28 + (1 - Math.abs(u) * 1.6) * 0.22 + Math.random() * 0.06;
+        const m = new THREE.Mesh(sphereLo, cloudMat);
+        m.scale.set(r * 1.25, r, r * 0.9);
+        m.position.set(u * 1.7, r * 0.45 + Math.random() * 0.06, (Math.random() - 0.5) * 0.3);
+        g.add(m);
+      }
+      const base = new THREE.Mesh(sphereLo, cloudMat);                 // flat-ish bottom
+      base.scale.set(1.05, 0.2, 0.5); base.position.y = 0.12;
+      g.add(base);
+      g.userData = { x: -1.3 + i * 0.52 + Math.random() * 0.2, f: 0.3 + ((i * 0.37) % 1) * 0.55, s: 0.16 + Math.random() * 0.1, sp: 0.004 + Math.random() * 0.004 };
+      rig.add(g); clouds.push(g);
+    }
+
+    // morning birds: a loose V that glides across, wings flapping now and then
+    const birdMat = new THREE.MeshBasicMaterial({ color: 0x4d4a58, transparent: true, side: THREE.DoubleSide, fog: false });
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0.04); wingShape.quadraticCurveTo(0.45, 0.22, 1, 0.02); wingShape.quadraticCurveTo(0.5, 0.02, 0, -0.06);
+    const wingGeo = new THREE.ShapeGeometry(wingShape, 6);
+    const birds = new THREE.Group();
+    const BIRD_OFF = [[0, 0], [-1.3, -0.5], [1.3, -0.5], [-2.6, -1.0], [2.6, -1.05], [-3.8, -1.6], [0.4, -2.2]];
+    const birdList = BIRD_OFF.map(([ox, oy], i) => {
+      const b = new THREE.Group();
+      const body = new THREE.Mesh(sphereLo, birdMat); body.scale.set(0.22, 0.09, 0.09);
+      const wl = new THREE.Mesh(wingGeo, birdMat), wr = new THREE.Mesh(wingGeo, birdMat);
+      wr.scale.x = -1;
+      b.add(body, wl, wr);
+      b.position.set(ox, oy, 0);
+      b.userData = { wl, wr, ph: i * 1.3, sp: 7 + Math.random() * 2 };
+      birds.add(b);
+      return b;
+    });
+    rig.add(birds);
+
+    // afternoon hot-air balloon
+    const stripes = (() => {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 8;
+      const g = c.getContext('2d'), cs = ['#f27c6b', '#fff1d6', '#f6c25b', '#6cc2b8'];
+      for (let i = 0; i < 8; i++) { g.fillStyle = cs[i % 4]; g.fillRect(i * 32, 0, 32, 8); }
+      return new THREE.CanvasTexture(c);
+    })();
+    const envPts = [[0.12, -0.86], [0.3, -0.62], [0.6, -0.22], [0.8, 0.18], [0.84, 0.5], [0.72, 0.86], [0.46, 1.08], [0.0, 1.18]].map(([x, y]) => new THREE.Vector2(x, y));
+    const balloonMat = new THREE.MeshLambertMaterial({ map: stripes, emissive: 0x3a2a20, transparent: true, fog: false });
+    const basketMat = new THREE.MeshLambertMaterial({ color: 0x9a6a42, emissive: 0x2a1a10, transparent: true, fog: false });
+    const ropeMat = new THREE.LineBasicMaterial({ color: 0x6a5040, transparent: true, fog: false });
+    const balloon = new THREE.Group();
+    const env = new THREE.Mesh(new THREE.LatheGeometry(new THREE.SplineCurve(envPts).getPoints(28), 28), balloonMat);
+    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.14, 0.2, 12), basketMat);
+    basket.position.y = -1.3;
+    const ropePts = [];
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; ropePts.push(Math.cos(a) * 0.12, -0.86, Math.sin(a) * 0.12, Math.cos(a) * 0.15, -1.2, Math.sin(a) * 0.15); }
+    const ropeGeo = new THREE.BufferGeometry();
+    ropeGeo.setAttribute('position', new THREE.Float32BufferAttribute(ropePts, 3));
+    balloon.add(env, basket, new THREE.LineSegments(ropeGeo, ropeMat));
+    rig.add(balloon);
+
+    /* ----- per-frame ----- */
+    const fwd = new THREE.Vector3(), tv = new THREE.Vector3();
+    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const cA = new THREE.Color(), cB = new THREE.Color(), cC = new THREE.Color(), cD = new THREE.Color(), cE = new THREE.Color();
+    let hy = 0;                                                      // horizon height in ndc
+    let lastCss = '', lastGiant = '';
+    const fadeMats = (mats, a) => mats.forEach(m => { m.opacity = a; });
+    // a point at screen position (x, f between horizon and top edge), `R` away from the camera
+    function place(obj, x, f, R) {
+      const y = hy + (1 - hy) * f;
+      obj.position.set(x, y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(R).add(camera.position);
+    }
+    // tall screens: the canopy fills the top on the tree side (right from the front, left from behind), so round things
+    // go to the open side, sliding across as the world turns (-cos(yaw): -1 at the front, +1 behind)
+    const openX = (x, yaw) => (camera.aspect < 0.8 ? Math.abs(x) * -Math.cos(yaw) : x);
+    const fitX = (x, frac) => { const m = Math.max(0.2, 1 - frac / camera.aspect * 1.25); return THREE.MathUtils.clamp(x, -m, m); };   // `frac` = size as a fraction of screen height
+    const unitsFor = (frac, R) => frac * 2 * R * tanV * Math.min(1, 0.55 + 0.45 * camera.aspect);   // world size of `frac` of the screen height
+
+    function update(dt, t, yaw) {
+      const mt = reduceMotion ? 0 : t;
+      const tgt = STATES.indexOf(current);
+      const step = dt / BLEND_S;
+      let sum = 0;
+      for (let i = 0; i < 4; i++) { const g = i === tgt ? 1 : 0; w[i] += THREE.MathUtils.clamp(g - w[i], -step, step); sum += w[i]; }
+      for (let i = 0; i < 4; i++) w[i] /= sum;
+
+      camera.updateMatrixWorld();
+      camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+      hy = tv.copy(camera.position).addScaledVector(fwd, 1000).project(camera).y;
+      const swayX = -Math.sin(yaw);                                  // the sky slides a little while the world swings round
+
+      // sky gradient on the hero, its horizon where the 3D horizon is
+      const H = THREE.MathUtils.clamp((1 - hy) * 50, 4, 96);
+      const hex = c => '#' + c.getHexString();
+      const css = `linear-gradient(to bottom, ${hex(mixC('top', cA))} 0%, ${hex(mixC('mid', cB))} ${(H * 0.5).toFixed(1)}%, ${hex(mixC('low', cC))} ${(H * 0.86).toFixed(1)}%, ${hex(mixC('hor', cD))} ${H.toFixed(1)}%, ${hex(mixC('haze', cE))} ${Math.min(100, H + 9).toFixed(1)}%, ${hex(cE)} 100%)`;
+      if (css !== lastCss) { hero.style.background = css; lastCss = css; }
+      scene.fog.color.copy(cE);
+      const giantCol = PAL[STATES[w.indexOf(Math.max(...w))]].giant;
+      if (giantCol !== lastGiant) { hero.style.setProperty('--giant', giantCol); lastGiant = giantCol; }
+
+      // lights
+      mixC('hemiSky', hemi.color); mixC('hemiGround', hemi.groundColor); hemi.intensity = mixN(s => PAL[s].hemiI);
+      mixC('sun', sun.color); sun.intensity = mixN(s => PAL[s].sunI);
+      mixC('rim', rim.color); rim.intensity = mixN(s => PAL[s].rimI);
+
+      // sun
+      const sunOn = mixN(s => SUN[s].on);
+      sunG.visible = sunOn > 0.003;
+      if (sunG.visible) {
+        const R = 240 * MS, sf = mixN(s2 => SUN[s2].s), s = unitsFor(sf, R) / 2;
+        place(sunG, fitX(openX(mixN(s2 => SUN[s2].x), yaw), sf * 1.1) + swayX * 0.25, mixN(s2 => SUN[s2].f), R);
+        sunG.scale.setScalar(s * (1 + Math.sin(t * 0.8) * 0.015));
+        mixC('sunCore', sunCoreMat.color); mixC('sunGlow', sunHalo.material.color); sunWide.material.color.copy(sunHalo.material.color);
+        sunCoreMat.opacity = sunOn; sunHalo.material.opacity = 0.75 * sunOn; sunWide.material.opacity = (0.32 + 0.25 * w[2]) * sunOn;
+      }
+
+      // moon + stars
+      const night = w[3];
+      moonG.visible = night > 0.003;
+      if (moonG.visible) {
+        const R = 240 * MS;
+        place(moonG, fitX(openX(MOON.x, yaw), MOON.s * 1.1) + swayX * 0.25, MOON.f + (1 - night) * -0.25, R);
+        moonG.scale.setScalar(unitsFor(MOON.s, R) / 2);
+        moonG.quaternion.copy(camera.quaternion);
+        moonMesh.rotation.set(0.15, -0.35, -0.4 + Math.sin(t * 0.2) * 0.03);
+        moonMat.opacity = night; moonGlow.material.opacity = 0.55 * night;
+      }
+      stars.visible = night > 0.003;
+      starMat.uniforms.uTime.value = mt; starMat.uniforms.uHor.value = hy; starMat.uniforms.uOpacity.value = night;
+      for (const m of bigStars) {
+        m.visible = stars.visible;
+        if (!m.visible) continue;
+        const u = m.userData, R = 260 * MS, k = 0.5 + 0.5 * Math.sin(mt * u.sp + u.ph);
+        place(m, u.x + swayX * 0.2, u.f, R);
+        m.scale.setScalar(unitsFor(u.s, R) * (0.7 + 0.45 * k));
+        m.quaternion.copy(camera.quaternion);
+        m.rotateZ(mt * u.spin + u.ph);
+      }
+      star3Mat.opacity = night;
+
+      // clouds
+      mixC('cloud', cloudMat.color); mixC('cloudE', cloudMat.emissive);
+      cloudMat.opacity = 0.96 - night * 0.42;
+      for (const c of clouds) {
+        const u = c.userData, R = 262 * MS, half = u.s / camera.aspect * 0.9 + 0.05, span = 2 * (1 + half);
+        const x = ((u.x + mt * u.sp + swayX * 0.4 + 1 + half) % span + span) % span - 1 - half;
+        place(c, x, u.f, R);
+        c.scale.setScalar(unitsFor(u.s, R) / 1.9);
+        c.quaternion.copy(camera.quaternion);
+      }
+
+      // birds (morning)
+      const bw = w[0];
+      birds.visible = bw > 0.003;
+      if (birds.visible) {
+        const R = 95, half = 0.12 / camera.aspect + 0.1, span = 2 * (1 + half);
+        const x = ((mt * 0.022 + 1 + half) % span + span) % span - 1 - half;
+        place(birds, x + swayX * 0.3, 0.58 + Math.sin(mt * 0.35) * 0.05, R);
+        birds.scale.setScalar(unitsFor(0.02, R));
+        birds.quaternion.copy(camera.quaternion);
+        birds.rotateZ(Math.sin(mt * 0.35 + 1) * 0.06);
+        for (const b of birdList) {
+          const u = b.userData, cyc = (mt * 0.25 + u.ph * 0.13) % 1;
+          const flap = cyc < 0.55 ? Math.sin(mt * u.sp + u.ph) : 0.25;          // flap, then glide with wings up a little
+          u.wl.rotation.z = 0.15 + flap * 0.55; u.wr.rotation.z = -(0.15 + flap * 0.55);
+          b.position.y = BIRD_OFF[birdList.indexOf(b)][1] + Math.sin(mt * 1.3 + u.ph) * 0.12;
+        }
+        birdMat.opacity = bw;
+      }
+
+      // balloon (afternoon)
+      const aw = w[1];
+      balloon.visible = aw > 0.003;
+      if (balloon.visible) {
+        const R = 120;
+        place(balloon, fitX(0.56 + Math.sin(mt * 0.025) * 0.2, 0.15 * 0.7) + swayX * 0.35, 0.45 + Math.sin(mt * 0.55) * 0.04 + (1 - aw) * -0.3, R);
+        balloon.scale.setScalar(unitsFor(0.15, R) / 2.45);
+        balloon.rotation.set(0, mt * 0.08, Math.sin(mt * 0.4) * 0.03);
+        fadeMats([balloonMat, basketMat, ropeMat], aw);
+      }
+    }
+    hero.classList.add('sky');
+    return { update, get state() { return current; } };
+  })();
+
+  /* ---------- side 2: a Polaroid glued to the trunk (upper left, under where the branches sprout) ----------
+     Idle: bent flush round the bark with a soft blur and a slow shimmer on the photo. Click/tap: the scene dims,
+     the Polaroid peels off, flattens and flies to the middle of the screen in sharp focus, and two stage
+     spotlights (gold and rose) sweep over it with dust sparkling in the beams. The X, a click anywhere or Esc
+     plays it all backwards and glues it back. Photo and caption come from notes.js (`polaroid`).
+     While it is up it is drawn in its own small scene over a dark overlay (see renderStage), so nothing else
+     in the scene is touched. */
+  const Polaroid = (() => {
+    const CFG = Object.assign({ image: null, caption: 'You & Me \u2764\uFE0F', alt: 'A photo of us' }, N.polaroid || {});
+    const PL = {
+      AT: 5.3,              // height along the trunk axis (branches sprout from ~3.9 to 5.2)
+      AROUND: 0.4,          // rad round the trunk from straight at the side-2 camera, toward its left (world +x)
+      TILT: -0.07,          // rad: a little crooked, like it was stuck on by hand
+      W: 0.4,               // card width (a real Polaroid is 88 × 107 mm, photo 79 × 79)
+      OPEN_S: 1.45, CLOSE_S: 1.15,   // tween lengths
+      FILL_H: 0.66, FILL_W: 0.8,     // share of the screen height / width the card fills when up
+      DIM: 0.8,             // overlay darkness
+    };
+    const MM = PL.W / 88, W = PL.W, H = 107 * MM, T = 0.008;
+    const PHOTO = 79 * MM, PHOTO_Y = H / 2 - 6 * MM - PHOTO / 2;
+    const ease = x => x * x * (3 - 2 * x), clamp01 = x => Math.min(1, Math.max(0, x));
+    const span = (x, a, b) => clamp01((x - a) / (b - a));
+
+    /* ----- where it sits on the trunk (world-group space) ----- */
+    const axis = new THREE.Vector3(Math.sin(trunkTilt), Math.cos(trunkTilt), 0);
+    const R0 = 0.9 + (0.36 - 0.9) * PL.AT / 9;                                       // trunk radius there
+    const out = new THREE.Vector3(Math.sin(PL.AROUND), 0, -Math.cos(PL.AROUND));
+    out.addScaledVector(axis, -out.dot(axis)).normalize();                          // straight out of the bark
+    const normal = out.clone().addScaledVector(axis, (0.9 - 0.36) / 9).normalize();  // the trunk tapers, so the bark leans back a touch
+    const up = axis.clone().addScaledVector(normal, -axis.dot(normal)).normalize();
+    const mount = new THREE.Group();
+    mount.position.copy(trunkPt(PL.AT)).addScaledVector(out, R0 + 0.003);
+    mount.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, normal), up, normal))
+      .multiply(new THREE.Quaternion().setFromAxisAngle(Z, PL.TILT));
+    world.add(mount);
+
+    /* ----- textures ----- */
+    const texFrom = (c, mip = true) => { const t = new THREE.CanvasTexture(c); t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.generateMipmaps = mip; if (!mip) t.minFilter = THREE.LinearFilter; return t; };
+    // the white frame, drawn on a square canvas stretched over the 88 × 107 card (text is widened to make up for it)
+    const fc = document.createElement('canvas'); fc.width = fc.height = 1024;
+    const frameTex = texFrom(fc);
+    function drawFrame() {
+      const g = fc.getContext('2d'), sx = 1024 / 88, sy = 1024 / 107;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.fillStyle = '#f5f0e4'; g.fillRect(0, 0, 1024, 1024);
+      for (let i = 0; i < 9000; i++) {                                              // matte paper grain
+        const v = Math.random() < 0.5 ? 255 : 150;
+        g.fillStyle = `rgba(${v},${v - 6},${v - 18},${(Math.random() * 0.07).toFixed(3)})`;
+        g.fillRect(Math.random() * 1024, Math.random() * 1024, 1 + Math.random() * 2, 1 + Math.random() * 2);
+      }
+      const edge = g.createLinearGradient(0, 0, 0, 1024);                         // faint ageing toward the edges
+      edge.addColorStop(0, 'rgba(190,170,130,.10)'); edge.addColorStop(0.08, 'rgba(0,0,0,0)'); edge.addColorStop(0.92, 'rgba(0,0,0,0)'); edge.addColorStop(1, 'rgba(190,170,130,.12)');
+      g.fillStyle = edge; g.fillRect(0, 0, 1024, 1024);
+      g.fillStyle = '#ded6c6'; g.fillRect(4.5 * sx - 3, 6 * sy - 3, 79 * sx + 6, 79 * sy + 6);   // the photo's well (shows as a thin edge round it)
+      g.save();                                                                     // handwritten caption, centred in the wide bottom border
+      g.translate(44 * sx, 97 * sy); g.scale(sx / sy, 1);
+      g.fillStyle = '#3b3a40'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '600 112px Caveat, "Segoe Print", "Bradley Hand", "Comic Sans MS", cursive';
+      g.rotate(-0.025);
+      g.fillText(CFG.caption, 0, 0, 72 * sy);
+      g.restore();
+      frameTex.needsUpdate = true;
+    }
+    drawFrame();
+    if (document.fonts && document.fonts.load) document.fonts.load('600 112px Caveat').then(drawFrame, () => {});
+    // the photo: centre-cropped to a square (power of two, so the blur can use mipmaps)
+    const pc = document.createElement('canvas'); pc.width = pc.height = 1024;
+    const photoTex = texFrom(pc);
+    function drawPhoto(img) {
+      const g = pc.getContext('2d');
+      if (img) {
+        const s = Math.min(img.naturalWidth, img.naturalHeight);
+        g.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, 0, 0, 1024, 1024);
+        try { g.getImageData(0, 0, 1, 1); } catch (e) {                            // opened straight from disk (file://): the browser won't let WebGL use it
+          console.warn('Polaroid: the browser blocks local photos when index.html is opened from disk. Serve the folder (npx serve .) or use the deployed site; a data: URL in notes.js also works.');
+          drawPhoto(null); return;
+        }
+      } else {                                                                      // no photo set yet: a soft placeholder
+        const bg = g.createLinearGradient(0, 0, 1024, 1024);
+        bg.addColorStop(0, '#f7c9b6'); bg.addColorStop(0.55, '#f3b3c4'); bg.addColorStop(1, '#c9b6ec');
+        g.fillStyle = bg; g.fillRect(0, 0, 1024, 1024);
+        for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(255,255,255,${(0.08 + Math.random() * 0.12).toFixed(2)})`; g.beginPath(); g.arc(Math.random() * 1024, Math.random() * 1024, 40 + Math.random() * 120, 0, 7); g.fill(); }
+        g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath();
+        g.moveTo(512, 610); g.bezierCurveTo(330, 480, 380, 330, 512, 410); g.bezierCurveTo(644, 330, 694, 480, 512, 610); g.fill();
+        g.fillStyle = 'rgba(80,50,70,.55)'; g.font = '600 54px Nunito, sans-serif'; g.textAlign = 'center';
+        g.fillText('your photo here', 512, 720);
+      }
+      const v = g.createRadialGradient(512, 512, 380, 512, 512, 760);              // a soft film vignette
+      v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(40,20,10,.28)');
+      g.fillStyle = v; g.fillRect(0, 0, 1024, 1024);
+      photoTex.needsUpdate = true;
+    }
+    drawPhoto(null);
+    if (CFG.image) { const img = new Image(); img.onload = () => drawPhoto(img); img.src = CFG.image; }
+    const shadowTex = (() => {                                                      // soft blurred rectangle for the drop shadow
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const g = c.getContext('2d'); g.filter = 'blur(9px)'; g.fillStyle = '#000'; g.fillRect(22, 22, 84, 84);
+      return texFrom(c);
+    })();
+
+    /* ----- shaders: the spotlights' pools of light, and the photo's blur + shimmer ----- */
+    const U = {
+      uBlur: { value: 1 }, uTime: { value: 0 }, uHover: { value: 0 },
+      uPoolA: { value: new THREE.Vector3() }, uPoolB: { value: new THREE.Vector3() },
+      uColA: { value: new THREE.Color(0xffc861) }, uColB: { value: new THREE.Color(0xff9fb8) },
+      uPoolR: { value: 0.14 }, uPoolK: { value: 0 },
+    };
+    function lit(mat, photo) {
+      mat.customProgramCacheKey = () => (photo ? 'polaroidPhoto' : 'polaroidFrame');
+      mat.onBeforeCompile = sh => {
+        Object.assign(sh.uniforms, U);
+        sh.vertexShader = 'varying vec3 vPlW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vPlW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+        let f = 'varying vec3 vPlW;\nuniform vec3 uPoolA, uPoolB, uColA, uColB;\nuniform float uPoolR, uPoolK, uBlur, uTime, uHover;\n' + sh.fragmentShader;
+        if (photo) f = f.replace('#include <map_fragment>', `
+          vec4 texelColor;
+          if (uBlur < 0.01) texelColor = texture2D(map, vUv);
+          else {                                       // mip bias + a ring of taps: a soft, dreamy blur
+            float r = 0.024 * uBlur, bias = 3.4 * uBlur;
+            texelColor = texture2D(map, vUv, bias) * 0.2;
+            for (int i = 0; i < 8; i++) { float a = float(i) * 0.785398; texelColor += texture2D(map, vUv + vec2(cos(a), sin(a)) * r, bias) * 0.1; }
+            texelColor.rgb = mix(texelColor.rgb, vec3(1.0, 0.96, 0.93), 0.14 * uBlur);
+          }
+          texelColor = mapTexelToLinear(texelColor);
+          diffuseColor *= texelColor;`);
+        f = f.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          float pa = exp(-pow(distance(vPlW, uPoolA) / uPoolR, 2.0)), pb = exp(-pow(distance(vPlW, uPoolB) / uPoolR, 2.0));
+          totalEmissiveRadiance += uPoolK * ((uColA * pa + uColB * pb) * 0.42 + vec3(0.08)) * diffuseColor.rgb;` + (photo ? `
+          float band = fract(uTime * 0.16) * 2.6 - 0.8 - (vUv.x + vUv.y) * 0.5;   // a slow sheen sweeping across
+          float sheen = smoothstep(0.09, 0.0, abs(band)) * (0.16 + 0.2 * uHover);
+          float pulse = (0.5 + 0.5 * sin(uTime * 2.2)) * (0.035 + 0.05 * uHover);
+          totalEmissiveRadiance += vec3(sheen + pulse) * uBlur;` : ''));
+        sh.fragmentShader = f;
+      };
+      return mat;
+    }
+
+    /* ----- the card: built flat, bent round the bark when glued ----- */
+    function bendable(geo, R) {
+      const p = geo.attributes.position, n = geo.attributes.normal;
+      const fP = p.array.slice(), fN = n.array.slice(), bP = new Float32Array(fP.length), bN = new Float32Array(fN.length);
+      for (let i = 0; i < p.count; i++) {
+        const x = fP[i * 3], z = fP[i * 3 + 2], th = x / R, rho = R + z, c = Math.cos(th), s = Math.sin(th);
+        bP[i * 3] = rho * s; bP[i * 3 + 1] = fP[i * 3 + 1]; bP[i * 3 + 2] = rho * c - R;
+        const nx = fN[i * 3], nz = fN[i * 3 + 2];
+        bN[i * 3] = nx * c + nz * s; bN[i * 3 + 1] = fN[i * 3 + 1]; bN[i * 3 + 2] = -nx * s + nz * c;
+      }
+      return { geo, fP, fN, bP, bN };
+    }
+    function setBend(b, k) {
+      const p = b.geo.attributes.position.array, n = b.geo.attributes.normal.array;
+      for (let i = 0; i < p.length; i++) { p[i] = b.fP[i] + (b.bP[i] - b.fP[i]) * k; n[i] = b.fN[i] + (b.bN[i] - b.fN[i]) * k; }
+      b.geo.attributes.position.needsUpdate = true; b.geo.attributes.normal.needsUpdate = true;
+      b.geo.computeBoundingSphere();
+    }
+    const cardGeo = new THREE.BoxGeometry(W, H, T, 24, 2, 1); cardGeo.translate(0, 0, T / 2);
+    const photoGeo = new THREE.PlaneGeometry(PHOTO, PHOTO, 20, 1); photoGeo.translate(0, PHOTO_Y, T + 0.0006);
+    const shadowGeo = new THREE.PlaneGeometry(W * 1.3, H * 1.24, 20, 1); shadowGeo.translate(0.012, -0.016, 0.0008);
+    const bends = [bendable(cardGeo, R0), bendable(photoGeo, R0)];
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0xebe3d2, roughness: 0.95 });
+    const frontMat = lit(new THREE.MeshStandardMaterial({ map: frameTex, roughness: 0.92 }), false);
+    const backMat = new THREE.MeshStandardMaterial({ color: 0xd6cfc1, roughness: 0.95 });
+    const photoMat = lit(new THREE.MeshStandardMaterial({ map: photoTex, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), true);
+    const card = new THREE.Group();
+    const cardMesh = new THREE.Mesh(cardGeo, [edgeMat, edgeMat, edgeMat, edgeMat, frontMat, backMat]);
+    const photoMesh = new THREE.Mesh(photoGeo, photoMat);
+    cardMesh.userData.polaroid = photoMesh.userData.polaroid = true;
+    card.add(cardMesh, photoMesh);
+    mount.add(card);
+    // an invisible, roomier tap target round it (on a phone the card itself is only a few pixels wide)
+    const hitPad = new THREE.Mesh(new THREE.PlaneGeometry(W * 2.4, H * 2), hitMat);
+    hitPad.position.z = 0.03; hitPad.userData.polaroid = true;
+    mount.add(hitPad);
+    const shadowB = bendable(shadowGeo, R0); setBend(shadowB, 1);
+    const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, color: 0x000000, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    const shadow = new THREE.Mesh(shadowGeo, shadowMat);
+    mount.add(shadow);
+    let bend = -1;
+    const bendTo = k => { if (Math.abs(k - bend) < 1e-4) return; bend = k; bends.forEach(b => setBend(b, k)); };
+    bendTo(1);
+
+    /* ----- the stage: its own scene, drawn over a dark overlay while the card is up ----- */
+    const stage = new THREE.Scene();
+    const sHemi = new THREE.HemisphereLight(0xffffff, 0xb9d6a0, 0.55), sDir = new THREE.DirectionalLight(0xffffff, 0.5);
+    stage.add(sHemi, sDir, sDir.target);
+    const ovScene = new THREE.Scene(), ovCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const ovMat = new THREE.ShaderMaterial({
+      transparent: true, depthTest: false, depthWrite: false,
+      uniforms: { uK: { value: 0 }, uAspect: { value: 1 }, uDim: { value: PL.DIM } },
+      vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: `uniform float uK, uAspect, uDim; varying vec2 vP;
+        void main() { float v = smoothstep(0.3, 1.45, length(vP * vec2(uAspect, 1.0)));   // darker toward the corners
+          gl_FragColor = vec4(0.03, 0.025, 0.055, uK * (uDim - 0.08 + 0.18 * v)); }`,
+    });
+    ovScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ovMat));
+
+    // two stage spotlights: soft cone beams (brightest at the edges facing you, fading down the beam) + dust in them
+    const coneGeo = new THREE.ConeGeometry(1, 1, 40, 1, true); coneGeo.translate(0, -0.5, 0);   // apex at the origin, opening down -y
+    const beamMat = col => new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      uniforms: { uK: { value: 0 }, uCol: { value: new THREE.Color(col) } },
+      vertexShader: `varying float vT; varying vec3 vN, vV;
+        void main() { vT = -position.y; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform float uK; uniform vec3 uCol; varying float vT; varying vec3 vN, vV;
+        void main() { float edge = pow(abs(dot(normalize(vN), normalize(vV))), 1.7);
+          float along = smoothstep(0.0, 0.12, vT) * (1.0 - 0.6 * vT);
+          gl_FragColor = vec4(uCol, uK * 0.24 * edge * along); }`,
+    });
+    const dustMat = col => new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uK: { value: 0 }, uTime: { value: 0 }, uCol: { value: new THREE.Color(col) }, uPR: { value: renderer.getPixelRatio() } },
+      vertexShader: `attribute vec3 aR; attribute vec3 aS; uniform float uTime, uPR; varying float vA;
+        void main() {
+          float t = 0.15 + 0.85 * fract(aR.x + uTime * aS.x * 0.04);                 // drifts down the beam and starts again
+          float a = aR.y + uTime * 0.25 * (aS.y - 0.5), r = t * aR.z * 0.85;
+          vec3 p = vec3(cos(a) * r, -t, sin(a) * r);
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          vA = (0.4 + 0.6 * (0.5 + 0.5 * sin(uTime * (1.5 + aS.y * 3.0) + aR.y * 7.0))) * smoothstep(0.15, 0.3, t) * (1.0 - smoothstep(0.85, 1.0, t));
+          gl_PointSize = aS.z * uPR * 3.2 / max(0.3, -mv.z);
+          gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform float uK; uniform vec3 uCol; varying float vA;
+        void main() { float d = length(gl_PointCoord * 2.0 - 1.0); gl_FragColor = vec4(mix(uCol, vec3(1.0), 0.5), uK * vA * smoothstep(1.0, 0.0, d)); }`,
+    });
+    const spots = [0xffc861, 0xffb0c4].map((col, i) => {
+      const beam = new THREE.Mesh(coneGeo, beamMat(col));
+      const N2 = 70, aR = new Float32Array(N2 * 3), aS = new Float32Array(N2 * 3);
+      for (let k = 0; k < N2; k++) { aR.set([Math.random(), Math.random() * 6.28, Math.sqrt(Math.random())], k * 3); aS.set([0.5 + Math.random(), Math.random(), 2 + Math.random() * 4], k * 3); }
+      const dg = new THREE.BufferGeometry();
+      dg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N2 * 3), 3));
+      dg.setAttribute('aR', new THREE.BufferAttribute(aR, 3)); dg.setAttribute('aS', new THREE.BufferAttribute(aS, 3));
+      const dust = new THREE.Points(dg, dustMat(col)); dust.frustumCulled = false;
+      beam.add(dust); beam.frustumCulled = false; beam.renderOrder = 2; beam.visible = false;
+      stage.add(beam);
+      return { beam, dust, side: i ? 1 : -1 };
+    });
+
+    /* ----- close button (and Esc) ----- */
+    const closeBtn = document.createElement('button');
+    closeBtn.className = 'pl-close'; closeBtn.type = 'button'; closeBtn.setAttribute('aria-label', 'Close photo'); closeBtn.innerHTML = '&times;';
+    closeBtn.hidden = true;
+    hero.appendChild(closeBtn);
+    closeBtn.addEventListener('click', e => { e.stopPropagation(); close(); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && state !== 'idle') close(); });
+
+    /* ----- state + tween ----- */
+    let state = 'idle', p = 0, hover = 0, hoverOn = false;
+    const V = () => new THREE.Vector3();
+    const gPos = V(), gQ = new THREE.Quaternion(), lift = V(), tPos = V(), tQ = new THREE.Quaternion(), ctrl = V(), wN = V(), camF = V(), camU = V(), camR = V();
+    const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = V(), tmpV2 = V();
+    function open() {
+      if (state === 'open' || state === 'opening') return;
+      if (state === 'idle') { stage.add(card); closeBtn.hidden = false; hero.classList.add('pl-open'); }
+      state = 'opening';
+    }
+    function close() { if (state === 'opening' || state === 'open') state = 'closing'; }
+
+    function update(dt, t) {
+      U.uTime.value = t;
+      hover += ((hoverOn && state === 'idle' ? 1 : 0) - hover) * Math.min(1, dt * 6);
+      U.uHover.value = hover;
+      if (state === 'idle') {                                                       // keep the tap target at least ~48 px wide on screen
+        mount.getWorldPosition(tmpV);
+        const px = W * 2.4 * hero.clientHeight / (2 * tmpV.distanceTo(camera.position) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+        hitPad.scale.setScalar(Math.max(1, 48 / px));
+        return;
+      }
+      if (state === 'opening') { p = Math.min(1, p + dt / (reduceMotion ? 0.35 : PL.OPEN_S)); if (p >= 1) state = 'open'; }
+      else if (state === 'closing') { p = Math.max(0, p - dt / (reduceMotion ? 0.3 : PL.CLOSE_S)); }
+
+      // poses: glued (from the mount, live), lifted off the bark, and up in front of the camera
+      mount.updateMatrixWorld();
+      mount.matrixWorld.decompose(gPos, gQ, tmpV);
+      wN.set(0, 0, 1).applyQuaternion(gQ);
+      lift.copy(gPos).addScaledVector(wN, 0.3);
+      camera.getWorldDirection(camF); camU.set(0, 1, 0).applyQuaternion(camera.quaternion); camR.crossVectors(camF, camU);
+      const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+      const d = Math.max(H / (PL.FILL_H * 2 * tanV), W / (PL.FILL_W * 2 * tanV * camera.aspect));
+      const bob = state === 'open' && !reduceMotion ? 1 : 0;
+      tPos.copy(camera.position).addScaledVector(camF, d).addScaledVector(camU, Math.sin(t * 1.1) * 0.006 * bob);
+      tQ.copy(camera.quaternion).multiply(tmpQ.setFromAxisAngle(Z, Math.sin(t * 0.8) * 0.025 * bob));
+
+      // peel off and flatten first, then fly in on a gentle arc, turning to face you
+      const a = ease(span(p, 0, 0.22)), b = ease(span(p, 0.12, 1));
+      bendTo(1 - ease(span(p, 0, 0.3)));
+      ctrl.copy(lift).lerp(tPos, 0.5).addScaledVector(camU, 0.35);
+      tmpV.copy(gPos).lerp(lift, a);
+      const u = b, iu = 1 - u;
+      card.position.set(0, 0, 0).addScaledVector(tmpV, iu * iu).addScaledVector(ctrl, 2 * iu * u).addScaledVector(tPos, u * u);
+      card.quaternion.copy(gQ).slerp(tQ, b);
+      card.rotateZ(Math.sin(Math.PI * b) * 0.12);                                   // a little flutter mid-flight
+      shadowMat.opacity = 0.42 * (1 - a);
+      U.uBlur.value = 1 - ease(span(p, 0.3, 0.85));
+
+      // dim the rest, light the stage
+      const k = ease(span(p, 0.05, 0.7)), sk = ease(span(p, 0.35, 1));
+      ovMat.uniforms.uK.value = k; ovMat.uniforms.uAspect.value = camera.aspect;
+      sHemi.color.copy(hemi.color).lerp(tmpCol.set(0xffffff), k); sHemi.groundColor.copy(hemi.groundColor).lerp(tmpCol.set(0x9a8f88), k);
+      sHemi.intensity = THREE.MathUtils.lerp(hemi.intensity, 0.55, k);
+      sDir.color.copy(rim.color).lerp(tmpCol.set(0xfff4e6), k); sDir.intensity = THREE.MathUtils.lerp(rim.intensity, 0.45, k);
+      sDir.target.position.copy(card.position);
+      sDir.position.copy(card.position).add(tmpV2.copy(rim.position).normalize().lerp(tmpV.copy(camU).add(camF.clone().negate()).normalize(), k).multiplyScalar(5));
+      U.uPoolK.value = sk;
+
+      // spotlights from the top corners, swaying and crossing over the card
+      const hh = d * tanV, hw = hh * camera.aspect;
+      for (const s of spots) {
+        s.beam.visible = sk > 0.002;
+        if (!s.beam.visible) continue;
+        const ph = s.side > 0 ? 1.9 : 0, sw = reduceMotion ? 0 : 1;
+        const src = tmpV.copy(camera.position).addScaledVector(camF, d * 1.15)        // beyond the top corners, about as far away as the card
+          .addScaledVector(camR, s.side * (hw * 1.3 + Math.sin(t * 0.5 + ph) * 0.05 * hw * sw)).addScaledVector(camU, hh * 1.45);
+        const aim = tmpV2.copy(card.position)
+          .addScaledVector(camR, (-s.side * 0.07 + Math.sin(t * 0.73 + ph) * 0.11 * sw) * W / 0.4)
+          .addScaledVector(camU, (0.02 + Math.cos(t * 0.91 + ph * 1.3) * 0.08 * sw) * H / 0.486);
+        (s.side < 0 ? U.uPoolA : U.uPoolB).value.copy(aim);
+        const dir = aim.clone().sub(src), L = dir.length() * 1.18;
+        s.beam.position.copy(src);
+        s.beam.quaternion.setFromUnitVectors(DOWN, dir.normalize());
+        s.beam.scale.set(0.2 * W / 0.4 * 1.18, L, 0.2 * W / 0.4 * 1.18);   // about half the card wide where it lands
+        s.beam.material.uniforms.uK.value = sk;
+        s.dust.material.uniforms.uK.value = sk; s.dust.material.uniforms.uTime.value = t;
+      }
+
+      if (state === 'closing' && p <= 0) {                                         // back on the tree
+        state = 'idle';
+        mount.add(card); card.position.set(0, 0, 0); card.quaternion.identity();
+        bendTo(1); U.uBlur.value = 1; U.uPoolK.value = 0; shadowMat.opacity = 0.42;
+        closeBtn.hidden = true; hero.classList.remove('pl-open');
+      }
+    }
+    const tmpCol = new THREE.Color(), DOWN = new THREE.Vector3(0, -1, 0);
+
+    // called right after the main render: dark overlay, then the stage on top
+    function renderStage() {
+      if (state === 'idle') return;
+      renderer.autoClear = false;
+      renderer.render(ovScene, ovCam);
+      renderer.clearDepth();
+      renderer.render(stage, camera);
+      renderer.autoClear = true;
+    }
+    // a hit on the card counts only if the trunk isn't in front of it (seen from the other side)
+    function visibleHit(ray, dist) { const h = ray.intersectObject(trunk, false)[0]; return !h || h.distance > dist - 0.02; }
+
+    return {
+      hit: [cardMesh, photoMesh, hitPad], open, close, update, renderStage, visibleHit,
+      active: () => state !== 'idle',
+      setHover(on) { hoverOn = on; },
+      moving: () => state === 'opening' || state === 'closing',
+    };
+  })();
 
   /* ---------- reveal cards on scroll ---------- */
   const io = new IntersectionObserver(entries => {
@@ -3939,6 +5114,9 @@
     }
     camera.position.copy(camPos);
     camera.lookAt(camLook);
+    Sky.update(dt, t, yaw);
+    Polaroid.update(dt, t);
+    updateHat(dt, t);
 
     giant.style.transform = `translate(calc(-50% + ${(-pointer.x * 18).toFixed(1)}px), calc(-50% + ${(scroll * 80).toFixed(1)}px))`;
 
@@ -3953,6 +5131,7 @@
     lastShadowYaw = yaw;
     renderer.shadowMap.needsUpdate = (frameNo++ & 1) === 0 || koalaMoving || worldTurning;
     renderer.render(scene, camera);
+    Polaroid.renderStage();                        // dark overlay + the lifted photo and its spotlights, when it's up
     placeBubble();
 
     if (first) {
