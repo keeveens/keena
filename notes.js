@@ -7,14 +7,14 @@ window.KOALA_NOTES = {
 
   // Shown (the same one every time) when the koala is clicked. `image` is optional: use null for text only.
   message: {
-    text: 'K Misses You…He said hat he keep seeing small things that reminds him of you, and it\'s making the distance feel a little louder today!',
-    image: 'img/her.jpeg',
+    text: 'GUILTYYYY! For being so cute, smart, beautiful, loving, funny, and Pretty Much Everything That is You!',
+    image: 'img/guilty.png',
     imageAlt: 'Geeze',
   },
   // Bubble the koala shows when someone arrives. It disappears `seconds` after they first entered.
   // Use text: '' to turn it off.
   greeting: {
-    text: 'Keena is feeling well for a busy Monday, Keena has to plant more seeds that N & K Like…',
+    text: 'What A Beautiful Song..Keena Love this Kind of Melody! Its giving a cheerful Tuesday!',
     seconds: 15,
   },
   bubbleColor: '#e6d3a8',   // fill colour of the speech bubble (text stays dark, so keep it light)
@@ -23,7 +23,7 @@ window.KOALA_NOTES = {
   // Background song. Drop your file into the /audio folder and point `src` at it.
   // Browsers only allow sound after the visitor's first click/tap, so it starts then.
   music: {
-    src: 'audio/song.mp3',   // '' (empty) = no music
+    src: 'audio/song2.mp3',   // '' (empty) = no music
     title: 'Japanese Denim -  Daniel Caesar',               // optional, shown as a tooltip on the speaker button
     volume: 0.5,            // 0 – 1
     loop: true,
@@ -34,12 +34,12 @@ window.KOALA_NOTES = {
   // and shows the message on a leaf-shaped card; closing zooms back out. `image` is optional (null = none).
   // Use {name} for the koala's name. Leave a branch out to show a friendly default.
   branches: {
-    top:       { title: 'BRANCHED',           text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image : null },
-    rightHigh: { title: 'Hidden...',          text: 'There is something new on the other side of the tree, you should go check it hehehehe', image: null },
-    rightMid:  { title: 'Cuteness Overload!',          text: 'Whyy do you keep sending me cute videos i cant help but to picture myself to hug and kiss you right now! You\’re just too cute sayaang!', image: null },
+    top:       { title: 'Question Branch!',           text: 'Do you love me for who I am, or do you love the person you become when you\'re with me?', image : null },
+    rightHigh: { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    rightMid:  { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
     upperLeft: { title: 'BRANCHED',     text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    leftTall:  { title: 'BRANCHED',      text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    leftLow:   { title: 'Dreaming About Me Already?!',         text: 'Dont Forget to Tell me about your dream later on okay? Im dead curious about it…well bcuz it is very rare for you!', image: null },
+    leftTall:  { title: 'Bad Experiences...',      text: 'I think you have to tell me about this, what was your friend referred to earlier HAHAHAHA. Im really curious now…', image: null },
+    leftLow:   { title: 'BRANCHED',         text: 'Dont Forget to Tell me about your dream later on okay? Im dead curious about it…well bcuz it is very rare for you!', image: null },
     lowBranch: { title: 'The napping branch', text: 'This sturdy branch holds Keena for up to twenty hours of sleep a day. It has never once complained.', image: null },
   },
 
@@ -98,16 +98,17 @@ window.KOALA_NOTES = {
     },
 
     // Front of the card: the picture, and the caption used on both the popup and the 3D card.
-    front: { image: 'img/doodle.jpg', alt: 'Keena the koala napping in a gum tree', caption: 'Flip Me!' },
+    front: { image: 'img/painting.png', alt: 'Keena the koala napping in a gum tree', caption: 'Flip Me!' },
     readHint: 'click to read →',   // small line on the 3D card
 
     // Back of the card.
-    title: 'Do you Like the New Atmosphere here? Keena said She is so Happy!',
+    title: 'Repeating the Thoughts…',
     body: [
-      "Now the atmosphere will change according to what time will you visit Keena, a little advice, try opening it at around 5-7 PM to see the sunsets with her! Oh and you should see the night skies here, its just as beautiful as you!",
-      "I know I just drop my unfiltered thoughts and random little updates in here without much of a filter, and I love sharing them with you, I just hope it doesn't ever feel like too much or repetitive on your end.",
-      "Random thought! i wanted to ask you something and hear your perspective, do you think public validation is ever actually needed in a relationship? Like I know what really matters is how we feel about each other in private, and I don't think a relationship needs to be performed for everyone else.  Still, I sometimes wonder if things like posting each other or letting people see you're proud to be together carry a certain weight.",
-      "So what's your take on that?"
+      "When we\’re having a convo about something and then you asked me “Why me?” Why do You Love Me? I think i\’ve found a proper answer to it.",
+      "Firstly,  i think you don't necessarily love someone because of what they do for you or how they make you feel. You love them because of who they are, and because nobody else can embody those qualities in quite the same way.",
+      "You don't fall in love with a collection of characteristics, but instead the way i see it,  you fall in love with the particular human being through whom those characteristics become meaningful.",
+      "And thats what happened the more i know you. I miss you even when you\’re right there, I miss you in anticipation of the moment you\’ll be away, I pray for you even when I forget to pray for myself. So when you ask me why you, the only honest answer I have is  because the world consists of people who might have your character too, but somehow, none of them are you, and they\’ll never be you. And once I\’ve seen you, once I\’ve known you, once I\’ve loved you, how could it ever be anyone else?",
+      "You\’re just so special to me and no one could ever replace you, I\’ll always choose you over and over again sayaang, i loveee u much muchh."
     ],
     
     links: [

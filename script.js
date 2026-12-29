@@ -3165,7 +3165,9 @@
 
   // greet once the scene is up: wave + a bubble that goes away GREET.seconds after the visitor arrived
   const GREET = Object.assign({ text: 'Hi! How are you today?', seconds: 15 }, N.greeting || {});
-  setTimeout(() => startWave(2.6), 1600);
+  // ===== DEFAULT: WAVING START (commented out: the koala dances by default now, see DEFAULT: DANCING) =====
+  // setTimeout(() => startWave(2.6), 1600);
+  // ===== DEFAULT: WAVING END =====
   if (GREET.text) setTimeout(() => {
     if (bubbleOn || !pcEl.hidden || zoomId) return;
     say(fmt(GREET.text), null, { ms: Math.max(1500, GREET.seconds * 1000 - 1700), cta: 'click to wave back' });
@@ -4428,7 +4430,8 @@
   })();
 
   /* ---------- koala behaviours: a small state machine ----------
-     DEFAULT (sitting on the low branch, waving) always plays first. After it, the three
+     DEFAULT (sitting on the low branch, dancing in its seat; it used to wave, see DEFAULT: WAVING) always plays first.
+     NOTE: the side-1 behaviour rounds below are switched off for now (see SIDE 1 BEHAVIOURS): the koala stays home and dances. After it, the three
      behaviours play in a Fisher–Yates shuffled order, with a short DEFAULT rest at home
      between them; each finished round draws a new order. A behaviour is a list of steps
      (hop, walk, hold) that each start from wherever the koala is, so it never teleports.
@@ -4764,11 +4767,15 @@
       }
       if (!(sideSign() < 0)) heartReq = false;
       if (state === 'DEFAULT') {
-        if (!busy && !reduceMotion) homeLeft -= dt;
-        if (homeLeft <= 0) {
-          if (qi >= queue.length) newRound();
-          begin(queue[qi++]);
-        }
+        // ===== SIDE 1 BEHAVIOURS START (commented out: on side 1 the koala just dances the whole time) =====
+        // To bring back the shuffled hop (BRANCH_HOP), happy walk (HAPPY_WALK) and hide (HIDE_BEHIND_TREE)
+        // rounds, uncomment these lines. The side-2 picnic / notice / heart plans are not affected.
+        // if (!busy && !reduceMotion) homeLeft -= dt;
+        // if (homeLeft <= 0) {
+        //   if (qi >= queue.length) newRound();
+        //   begin(queue[qi++]);
+        // }
+        // ===== SIDE 1 BEHAVIOURS END =====
       } else if (cur.pausable && talking && state !== 'HEART') {
         // someone clicked the koala: stop, turn to them and wave, then carry on
         pose.walkGoal = 0; pose.yawGoal = sideSign() > 0 ? 0 : Math.PI;
@@ -4852,7 +4859,7 @@
   const HOLD_ARM_L = armAim(new THREE.Vector3(-0.35, -0.9, -0.25), armL.position, new THREE.Vector3(-0.93, 0.08, 1.4));
   const HOLD_ARM_R = armAim(new THREE.Vector3(0.35, -0.9, -0.25), armR.position, new THREE.Vector3(0.93, 0.08, 1.4));
   // blown kiss: the (hanging-shape) left paw at the mouth, then flung out to the side toward the camera
-  const ARM_L_BASE = armL.position.clone();
+  const ARM_L_BASE = armL.position.clone(), ARM_R_BASE = armR.position.clone();
   const KISS_JOINT_S = 0.9;                                        // the kiss's shoulder joint: this far up the sleeve's axis (deep in the sweater)
   const KISS_OUT_DIR = new THREE.Vector3(-0.55, 0.7, 0.5).normalize();   // flung up, out and toward the camera (body space)
   const KISS_LIPS = (() => {                                       // middle of the smile, a paw's half-depth in front of it (head-local)
@@ -4864,6 +4871,14 @@
   const kissJ = new THREE.Vector3(), kissJb = new THREE.Vector3(), kissArm = new THREE.Vector3();
   const kissE = new THREE.Euler();
   let kissAmt = 0, kissFling = 0;
+  // DEFAULT: DANCING (see the loop). bpm: beats per minute; the rest are radians / units of each move
+  const DANCE = { bpm: 112, sway: 0.07, twist: 0.1, bounce: 0.06, nod: 0.16, tilt: 0.08, kick: 0.35 };
+  const danceTgt = new THREE.Vector3(), danceTgt2 = new THREE.Vector3(), danceUp = new THREE.Vector3(), dancePaw = new THREE.Vector3();
+  let danceAmt = 0;
+  // dancing arms turn about the same joint as the blown kiss: a point on the sleeve's axis deep inside the sweater,
+  // so the sleeve's root stays tucked into the body however high the paw goes (left: read live from sleeveL)
+  const DANCE_JR = ARM_R.wrist.clone().addScaledVector(ARM_R.shoulder.clone().sub(ARM_R.wrist).normalize(), KISS_JOINT_S);
+  const danceJ = new THREE.Vector3(), danceJb = new THREE.Vector3();
   /* ---------- loop ---------- */
   const clock = new THREE.Clock();
   let first = true, frameNo = 0;
@@ -4924,7 +4939,8 @@
     const kissW = kissAmt * (1 - kissFling);                         // how much the paw is at the mouth
     // head looks at pointer (and, blowing a kiss, nods and turns a little into its paw)
     const ry = (THREE.MathUtils.clamp(pointer.x * 0.55, -0.6, 0.6) * sk - (yaw - side) * 0.25) * walkK * (1 - kissW);
-    const rx = THREE.MathUtils.clamp(pointer.y * 0.3, -0.3, 0.3) * walkK * (1 - kissW) + KISS_HEAD.x * kissW;
+    const rx = THREE.MathUtils.clamp(pointer.y * 0.3, -0.3, 0.3) * walkK * (1 - kissW) + KISS_HEAD.x * kissW
+      + Math.cos(2 * Math.PI * t * DANCE.bpm / 60) * DANCE.nod * danceAmt;   // DEFAULT: DANCING nod (the head eases toward this, about half comes through)
     const ryG = ry + KB.glance() + KISS_HEAD.y * kissW;            // noticing the side-2 camera: look over at it
     head.rotation.y += (ryG - head.rotation.y) * Math.min(1, dt * 6);
     head.rotation.x += (rx - head.rotation.x) * Math.min(1, dt * 6);
@@ -4943,14 +4959,17 @@
 
     // waving (greeting, after clicks, and every so often on its own)
     // (the automatic wave only happens while sitting at home; clicks wave anywhere)
-    if (N.autoWave && !dragging && !bubbleOn && (KB.atHome() || KB.atPicnic()) && !KB.kissing() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }
+    // ===== DEFAULT: WAVING START (commented out: at home it dances instead; to switch back, use this line and comment the one below it) =====
+    // if (N.autoWave && !dragging && !bubbleOn && (KB.atHome() || KB.atPicnic()) && !KB.kissing() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }
+    // ===== DEFAULT: WAVING END =====
+    if (N.autoWave && !dragging && !bubbleOn && KB.atPicnic() && !KB.kissing() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }   // picnic only (DEFAULT: DANCING)
     waveTimer = Math.max(0, waveTimer - dt);
     waveAmt += ((waveTimer > 0 ? 1 : 0) - waveAmt) * Math.min(1, dt * 7);
     const idleL = Math.sin(t * 1.1) * 0.03;
     // standing: the left arm reshapes to mirror the right (and back to raised for a wave);
     // walking: both arms swing opposite the legs
     const armSwing = Math.sin(KB.pose.phase) * 0.7 * KB.pose.walk;
-    shapeArmL(Math.max(KB.pose.stand * (1 - waveAmt * (1 - KB.pose.hold)), kissAmt));   // carrying the heart wins over a wave
+    shapeArmL(Math.max(KB.pose.stand * (1 - waveAmt * (1 - KB.pose.hold)), kissAmt, danceAmt * (1 - waveAmt)));   // carrying the heart wins over a wave; dancing uses the hanging shape
     armL.rotation.z = (idleL + KB.pose.stand * 0.25) * (1 - waveAmt) + waveAmt * (0.75 + Math.sin(t * 13) * 0.3);
     armL.rotation.x = -armSwing * (1 - waveAmt) + waveAmt * -0.15;
     head.rotation.z += waveAmt * 0.07;
@@ -4962,6 +4981,7 @@
       arm.rotation.x += (e.x - arm.rotation.x) * hk; arm.rotation.y = e.y * hk; arm.rotation.z += (e.z - arm.rotation.z) * hk;
     }
     armL.position.copy(ARM_L_BASE);
+    armR.position.copy(ARM_R_BASE);
     if (kissAmt > 0.001) {
       // The arm turns about a shoulder joint inside the sweater (a point on the sleeve's axis), so
       // its root never pulls out of the body. At the mouth the sleeve stretches a touch from that
@@ -4987,6 +5007,44 @@
     }
     const tp = HeartBox.throwPose();
     if (tp > 0) armR.rotation.x -= Math.sin(Math.PI * tp) * 1.1;
+
+    // ===== DEFAULT: DANCING START (active; to go back to the old sitting + waving default, comment this block
+    //       and use the DEFAULT: WAVING lines instead) =====
+    // At home on its branch the koala dances in its seat to a steady beat: sways and bounces, nods, kicks its
+    // feet in turn, and swaps every 8 beats between pumping both paws in front of its chest and pointing one
+    // paw up and out (left, right, left ...). Every move stays in front of / beside the body, clear of the
+    // leaves, the jar and the hat. A click still waves back: the left paw hands over to the wave, then returns.
+    danceAmt += ((KB.atHome() && !reduceMotion ? 1 : 0) - danceAmt) * Math.min(1, dt * 4);
+    if (danceAmt > 0.001) {
+      const d = danceAmt, PI = Math.PI, beat = t * DANCE.bpm / 60;
+      const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+      const sway = Math.sin(PI * beat), hit = sway * sway;          // sway: one side per beat; hit: a bounce on every beat
+      koala.rotation.z += sway * DANCE.sway * d;
+      koala.rotation.y += Math.sin(PI * beat + 0.6) * DANCE.twist * d;
+      koala.position.y += hit * DANCE.bounce * d;
+      head.rotation.z -= sway * DANCE.tilt * d;
+      for (const [L, k] of [[legL, Math.max(0, sway)], [legR, Math.max(0, -sway)]]) {   // feet kick forward in turn
+        L.leg.rotation.x -= k * DANCE.kick * d; L.foot.rotation.x += k * DANCE.kick * d * 0.85;
+      }
+      // arms: targets for each paw in body space, aimed from the shoulder (both arms in the hanging shape)
+      const phrase = (beat / 8) % 2;                                  // 0..1 pump, 1..2 point
+      const m = sm((phrase - 1) / 0.25) * (1 - sm((phrase - 1.75) / 0.25));
+      const u = sm(0.5 + Math.sin(PI * beat / 2) * 1.5);              // which paw points: 1 left, 0 right (every 2 beats)
+      for (const [arm, sx, up, base] of [[armL, -1, u, ARM_L_BASE], [armR, 1, 1 - u, ARM_R_BASE]]) {
+        const pump = sx < 0 ? sway : -sway;
+        danceTgt.set(sx * 0.72, 0.55 + pump * 0.35, 1.45);
+        danceTgt2.set(sx * 0.85, -0.05, 1.35).lerp(danceUp.set(sx * 1.9, 0.95, 1.05), up);
+        danceTgt.lerp(danceTgt2, m);
+        const e = armAim(dancePaw.set(sx * 0.35, -0.9, -0.25), base, danceTgt);
+        const da = d * (sx < 0 ? 1 - waveAmt : 1);
+        arm.rotation.x += (e.x - arm.rotation.x) * da; arm.rotation.y += (e.y - arm.rotation.y) * da; arm.rotation.z += (e.z - arm.rotation.z) * da;
+        // keep the joint where it is in the body (instead of swinging about the shoulder group's origin)
+        if (sx < 0) danceJ.set(0, KISS_JOINT_S, 0).applyQuaternion(sleeveL.quaternion).add(sleeveL.position); else danceJ.copy(DANCE_JR);
+        danceJb.copy(danceJ).applyEuler(arm.rotation).sub(danceJ);
+        arm.position.copy(base).addScaledVector(danceJb, -da);
+      }
+    }
+    // ===== DEFAULT: DANCING END =====
     if (!(window.KOALA_DEBUG && KOALA_DEBUG.freeze)) { HeartBox.update(dt); KissHearts.update(dt); }   // (the debug stepper drives them while frozen)
 
     // wind: canopy, limbs, bushes and stems all read the same state
@@ -5126,7 +5184,7 @@
     const hr = head.rotation;
     const headTurning = Math.abs(hr.x - lastHeadRot.x) + Math.abs(hr.y - lastHeadRot.y) + Math.abs(hr.z - lastHeadRot.z) > 0.002;
     lastHeadRot.copy(hr);
-    const koalaMoving = KB.moving() || Math.abs(bounce) > 0.002 || waveAmt > 0.01 || headTurning || HeartBox.moving();
+    const koalaMoving = KB.moving() || Math.abs(bounce) > 0.002 || waveAmt > 0.01 || danceAmt > 0.01 || headTurning || HeartBox.moving();
     const worldTurning = Math.abs(yaw - lastShadowYaw) > 1e-4;
     lastShadowYaw = yaw;
     renderer.shadowMap.needsUpdate = (frameNo++ & 1) === 0 || koalaMoving || worldTurning;
