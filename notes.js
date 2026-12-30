@@ -7,14 +7,14 @@ window.KOALA_NOTES = {
 
   // Shown (the same one every time) when the koala is clicked. `image` is optional: use null for text only.
   message: {
-    text: 'GUILTYYYY! For being so cute, smart, beautiful, loving, funny, and Pretty Much Everything That is You!',
-    image: 'img/guilty.png',
+    text: 'How was your day? I hope it went as pretty as you mwehehehe. Keena miss N so much already!',
+    image: 'img/cutie.jpeg',
     imageAlt: 'Geeze',
   },
   // Bubble the koala shows when someone arrives. It disappears `seconds` after they first entered.
   // Use text: '' to turn it off.
   greeting: {
-    text: 'What A Beautiful Song..Keena Love this Kind of Melody! Its giving a cheerful Tuesday!',
+    text: 'Happy Wednesday! Keena is Feeling Weird & Hungry Today….',
     seconds: 15,
   },
   bubbleColor: '#e6d3a8',   // fill colour of the speech bubble (text stays dark, so keep it light)
@@ -23,7 +23,7 @@ window.KOALA_NOTES = {
   // Background song. Drop your file into the /audio folder and point `src` at it.
   // Browsers only allow sound after the visitor's first click/tap, so it starts then.
   music: {
-    src: 'audio/song2.mp3',   // '' (empty) = no music
+    src: 'audio/song.mp3',   // '' (empty) = no music
     title: 'Japanese Denim -  Daniel Caesar',               // optional, shown as a tooltip on the speaker button
     volume: 0.5,            // 0 – 1
     loop: true,
@@ -34,12 +34,12 @@ window.KOALA_NOTES = {
   // and shows the message on a leaf-shaped card; closing zooms back out. `image` is optional (null = none).
   // Use {name} for the koala's name. Leave a branch out to show a friendly default.
   branches: {
-    top:       { title: 'Question Branch!',           text: 'Do you love me for who I am, or do you love the person you become when you\'re with me?', image : null },
-    rightHigh: { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    rightMid:  { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    top:       { title: 'BRANCHED',           text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image : null },
+    rightHigh: { title: 'You Haven\'nt Answer Yesterday\'s Question!',          text: 'Back to yesterday\’s unanswered question. Do you love me for who I am, or do you love the person you become when you\'re with me?', image: null },
+    rightMid:  { title: 'What Kind of Spell Are You On...',          text: 'You\’re extra cuteee todaayy cuz of the way u typee HAHAHAHAHA. ohh i hopee this is not seasonal like the drunk modee..', image: null },
     upperLeft: { title: 'BRANCHED',     text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    leftTall:  { title: 'Bad Experiences...',      text: 'I think you have to tell me about this, what was your friend referred to earlier HAHAHAHA. Im really curious now…', image: null },
-    leftLow:   { title: 'BRANCHED',         text: 'Dont Forget to Tell me about your dream later on okay? Im dead curious about it…well bcuz it is very rare for you!', image: null },
+    leftTall:  { title: 'A Soul\'s Call',      text: 'When you feel grateful for something i did, I will always say “i did it all with my heart, so you owe me nothing”, in a world where everybody just throws quantified expectations towards u', image: null },
+    leftLow:   { title: 'BRANCHED',         text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
     lowBranch: { title: 'The napping branch', text: 'This sturdy branch holds Keena for up to twenty hours of sleep a day. It has never once complained.', image: null },
   },
 
@@ -98,17 +98,15 @@ window.KOALA_NOTES = {
     },
 
     // Front of the card: the picture, and the caption used on both the popup and the 3D card.
-    front: { image: 'img/painting.png', alt: 'Keena the koala napping in a gum tree', caption: 'Flip Me!' },
+    front: { image: 'img/urge.png', alt: 'Keena the koala napping in a gum tree', caption: 'Flip Me!' },
     readHint: 'click to read →',   // small line on the 3D card
 
     // Back of the card.
-    title: 'Repeating the Thoughts…',
+    title: 'There is something rather peculiar about missing someone.',
     body: [
-      "When we\’re having a convo about something and then you asked me “Why me?” Why do You Love Me? I think i\’ve found a proper answer to it.",
-      "Firstly,  i think you don't necessarily love someone because of what they do for you or how they make you feel. You love them because of who they are, and because nobody else can embody those qualities in quite the same way.",
-      "You don't fall in love with a collection of characteristics, but instead the way i see it,  you fall in love with the particular human being through whom those characteristics become meaningful.",
-      "And thats what happened the more i know you. I miss you even when you\’re right there, I miss you in anticipation of the moment you\’ll be away, I pray for you even when I forget to pray for myself. So when you ask me why you, the only honest answer I have is  because the world consists of people who might have your character too, but somehow, none of them are you, and they\’ll never be you. And once I\’ve seen you, once I\’ve known you, once I\’ve loved you, how could it ever be anyone else?",
-      "You\’re just so special to me and no one could ever replace you, I\’ll always choose you over and over again sayaang, i loveee u much muchh."
+      "Sometimes, I find myself smiling at the most insignificant things simply because they remind me of you.for example  a familiar song, a passing conversation, a certain place, or even something silly that I know would make you laugh. And for a fleeting moment, it almost feels as though you're right here beside me.",
+      "If only you knew how many times a day I wish I could turn those little reminders into actual moments with you.",
+      "So save me a moment in your arms okay? I've got quite a lot of missing you to make up for!",
     ],
     
     links: [
