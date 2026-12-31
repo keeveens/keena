@@ -7,14 +7,14 @@ window.KOALA_NOTES = {
 
   // Shown (the same one every time) when the koala is clicked. `image` is optional: use null for text only.
   message: {
-    text: 'Error_404_You_Have_To_Wait_For_It',
-    image: 'img/redcross.jpg',
+    text: 'Keena is Loving These Beautiful Fireworks! BOOM! BOOM! Everywhere! I Hope 2027 Will Be a Good Year!',
+    image: 'img/happy.png',
     imageAlt: 'Geeze',
   },
   // Bubble the koala shows when someone arrives. It disappears `seconds` after they first entered.
   // Use text: '' to turn it off.
   greeting: {
-    text: 'Keena is Very Happy and Cant Wait to See the Fireworks Today! Happy New Year N!',
+    text: 'Happy New Year for Both of You!',
     seconds: 15,
   },
   bubbleColor: '#e6d3a8',   // fill colour of the speech bubble (text stays dark, so keep it light)
