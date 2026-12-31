@@ -1881,6 +1881,213 @@
     hatPlume.rotation.x = hatSpring.x;
   }
 
+  /* ---------- New Year's rocket held in the koala's left paw (the paw on the right of the screen, `armR`) ----------
+     A chunky cardboard rocket: diagonal crimson / navy / gold wrap with little stars, an overhanging red nose cone,
+     a wooden stick and a lit fuse that fizzes golden sparks. The koala holds it by the stick just under the body;
+     it leans out ~18° so the nose sits beside the ear, clear of the face, hat and sweater. It lives in the arm's
+     group, so it follows every arm move; while the koala carries the heart box it tucks the rocket away (scale).
+     notes.js `heldRocket.enabled: false` takes it out. */
+  const ROCKET = Object.assign({ enabled: true }, N.heldRocket || {});
+  const RK = {
+    GRIP: new THREE.Vector3(0.55, -0.86, -0.12),  // in armR: the stick runs through the outer side of the right paw (0.35, -0.9, -0.25),
+                                                  // so it passes outside the thigh below (measured: nearer the middle it goes into the leg)
+    TILT_OUT: -0.32, TILT_FWD: 0.2,                // rad: top leans out (+x) ~18°, and a little toward the camera
+    R: 0.2, BODY_Y0: 0.2, BODY_Y1: 2.0,           // body radius and span along the rocket (0 = the grip)
+    CONE_R: 0.265, CONE_H: 0.58,
+    STICK_DOWN: 1.15, STICK_UP: 0.75, STICK_R: 0.036,
+    STAND_ARM_OUT: 0.45,  // rad: standing / walking, the arm holds the rocket out to the side (else the stick goes into the legs)
+  };
+  RK.AXIS_X = RK.R + RK.STICK_R * 0.55;           // the body's axis sits beside the stick (the stick runs up its side)
+  const rocket = new THREE.Group();
+  const rocketSparkAt = new THREE.Vector3();      // fuse tip, rocket space
+  let rocketLight = null;
+  if (ROCKET.enabled) {
+    rocket.position.copy(RK.GRIP);
+    rocket.rotation.set(RK.TILT_FWD, 0, RK.TILT_OUT);
+    armR.add(rocket);
+    // the wrap: diagonal bands (they meet up seamlessly round the tube), stars on the red and navy ones
+    const wrapTex = (() => {
+      const W = 1024, Hh = Math.round(W * (RK.BODY_Y1 - RK.BODY_Y0) / (2 * Math.PI * RK.R)), c = document.createElement('canvas');   // true aspect: round stars, 45° bands
+      c.width = W; c.height = Hh;
+      const g = c.getContext('2d');
+      const BANDS = [['#9e1428', '#c22a3c'], ['#d9a93c', '#ffe9a0'], ['#141c46', '#22306a'], ['#d9a93c', '#ffe9a0']];
+      const WIDE = [150, 46, 150, 46], P = WIDE.reduce((a, b) => a + b, 0);   // one repeat, in px along the diagonal
+      // 45° stripes: x + y = const; W is a whole number of repeats, so the seam matches
+      const reps = Math.round((W) / P), scale = W / (reps * P);
+      const stars = [];
+      for (let o = -Hh; o < W + Hh; o += P * scale) {
+        let s = o;
+        WIDE.forEach((w0, bi) => {
+          const w = w0 * scale, [c0, c1] = BANDS[bi];
+          const gr = g.createLinearGradient(s, 0, s + w, 0);
+          gr.addColorStop(0, c0); gr.addColorStop(0.5, c1); gr.addColorStop(1, c0);
+          g.fillStyle = gr;
+          g.beginPath(); g.moveTo(s, 0); g.lineTo(s + w, 0); g.lineTo(s + w - Hh, Hh); g.lineTo(s - Hh, Hh); g.closePath(); g.fill();
+          if (bi === 0 || bi === 2) stars.push([s, w, bi]);
+          s += w;
+        });
+      }
+      // stars and sparkles along the red / navy bands
+      const star = (x, y, r, col) => {
+        g.fillStyle = col; g.beginPath();
+        for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i & 1 ? r * 0.42 : r; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+        g.closePath(); g.fill();
+      };
+      const twinkle = (x, y, r, col) => {
+        g.fillStyle = col; g.beginPath();
+        g.moveTo(x, y - r); g.quadraticCurveTo(x, y, x + r, y); g.quadraticCurveTo(x, y, x, y + r);
+        g.quadraticCurveTo(x, y, x - r, y); g.quadraticCurveTo(x, y, x, y - r); g.fill();
+      };
+      let seed = 7;
+      const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+      for (const [s, w] of stars) {
+        for (let k = 0; k < 9; k++) {
+          const along = (k + 0.2 + rnd() * 0.6) / 9 * Hh, across = s + w * (0.2 + rnd() * 0.6);
+          const x = across - along, y = along;
+          for (const dx of [-W, 0, W]) {
+            const xx = x + dx;
+            if (xx < -30 || xx > W + 30) continue;
+            if (rnd() < 0.55) star(xx, y, 9 + rnd() * 7, rnd() < 0.6 ? '#ffd76a' : '#e8edf6');
+            else twinkle(xx, y, 8 + rnd() * 6, rnd() < 0.5 ? '#fff2c0' : '#dfe6f2');
+          }
+        }
+      }
+      const t = new THREE.CanvasTexture(c);
+      t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8;
+      return t;
+    })();
+    const coneTex = (() => {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+      const g = c.getContext('2d');
+      const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#d8344a'); gr.addColorStop(1, '#8e1022');
+      g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
+      g.fillStyle = '#ffd36a';
+      let seed = 3;
+      const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+      for (let row = 0; row < 3; row++) for (let i = 0; i < 6 - row; i++) {
+        const x = (i + (row % 2) * 0.5 + rnd() * 0.2) / (6 - row) * 512, y = 200 - row * 62, r = 13 - row * 2.5;
+        g.beginPath();
+        for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k & 1 ? r * 0.42 : r; g[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+        g.closePath(); g.fill();
+      }
+      const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
+      return t;
+    })();
+    const wrapMat = new THREE.MeshStandardMaterial({ map: wrapTex, roughness: 0.32, metalness: 0.35, emissive: 0x2a1a08, emissiveIntensity: 0.25 });
+    const cardMat = new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.95 });
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe2b24a, roughness: 0.28, metalness: 0.85, emissive: 0x4a3208, emissiveIntensity: 0.35 });
+    const coneMat = new THREE.MeshStandardMaterial({ map: coneTex, roughness: 0.26, metalness: 0.55, emissive: 0x3a0610, emissiveIntensity: 0.3 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0xe2c08c, roughness: 0.75 });   // light, so it shows against the bark
+    const fuseMat = new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 1 });
+    const L = RK.BODY_Y1 - RK.BODY_Y0, ax = RK.AXIS_X;
+    const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; rocket.add(m); return m; };
+    add(new THREE.CylinderGeometry(RK.R, RK.R, L, 40, 1, false), [wrapMat, cardMat, cardMat], ax, RK.BODY_Y0 + L / 2, 0);
+    for (const y of [RK.BODY_Y0 + 0.03, RK.BODY_Y1 - 0.03]) add(new THREE.TorusGeometry(RK.R + 0.004, 0.018, 8, 40), goldMat, ax, y, 0).rotation.x = Math.PI / 2;
+    // nose: a wider cone with a gold rim, overhanging the tube
+    add(new THREE.CylinderGeometry(RK.CONE_R, RK.CONE_R, 0.05, 40), goldMat, ax, RK.BODY_Y1 + 0.025, 0);
+    add(new THREE.ConeGeometry(RK.CONE_R, RK.CONE_H, 40, 1, false), coneMat, ax, RK.BODY_Y1 + 0.05 + RK.CONE_H / 2, 0);
+    add(new THREE.SphereGeometry(0.035, 12, 8), goldMat, ax, RK.BODY_Y1 + 0.05 + RK.CONE_H, 0);
+    // stick: tapered dowel up the body's side, tied on with two twine wraps
+    const SL = RK.STICK_DOWN + RK.STICK_UP;
+    add(new THREE.CylinderGeometry(RK.STICK_R * 0.92, RK.STICK_R * 0.72, SL, 12), woodMat, 0, (RK.STICK_UP - RK.STICK_DOWN) / 2, 0);
+    for (const y of [RK.BODY_Y0 + 0.12, RK.STICK_UP - 0.1]) add(new THREE.CylinderGeometry(RK.STICK_R + 0.012, RK.STICK_R + 0.012, 0.05, 12), fuseMat, 0, y, 0);
+    // fuse: from the middle of the bottom, curling down and out beside the stick
+    const fusePts = [[ax, RK.BODY_Y0 + 0.01, 0], [ax + 0.01, RK.BODY_Y0 - 0.07, 0.02], [ax + 0.06, RK.BODY_Y0 - 0.15, 0.06], [ax + 0.13, RK.BODY_Y0 - 0.2, 0.1], [ax + 0.19, RK.BODY_Y0 - 0.21, 0.13]]
+      .map(p => new THREE.Vector3(...p));
+    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fusePts), 24, 0.013, 6, false), fuseMat, 0, 0, 0);
+    rocketSparkAt.copy(fusePts[fusePts.length - 1]);
+    add(new THREE.SphereGeometry(0.025, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd27a }), rocketSparkAt.x, rocketSparkAt.y, rocketSparkAt.z);   // the glowing ember
+    // warm flicker on the paw, the sweater cuff and the stick (short range, so nothing else is lit)
+    rocketLight = new THREE.PointLight(0xffa640, 0.6, 2.4, 2);
+    rocketLight.position.copy(rocketSparkAt);
+    rocket.add(rocketLight);
+  }
+  // fuse sparks: a small pool of additive points in world space (they keep flying when the paw moves)
+  const RocketSparks = (() => {
+    const NS = ROCKET.enabled ? 220 : 0;
+    if (!NS) return { update() {} };
+    const P = new Float32Array(NS * 3), V = new Float32Array(NS * 3), Cc = new Float32Array(NS * 3), A = new Float32Array(NS), S = new Float32Array(NS);
+    const age = new Float32Array(NS), max = new Float32Array(NS);
+    let next = 0, acc = 0;
+    const geo = new THREE.BufferGeometry();
+    const at = (a, n) => new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage);
+    const aP = at(P, 3), aC = at(Cc, 3), aA = at(A, 1), aS = at(S, 1);
+    geo.setAttribute('position', aP); geo.setAttribute('aCol', aC); geo.setAttribute('aAlpha', aA); geo.setAttribute('aSize', aS);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uPx: { value: 400 } },
+      vertexShader: `
+        attribute vec3 aCol; attribute float aSize, aAlpha; uniform float uPx; varying vec3 vC; varying float vA;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          vC = aCol; vA = aAlpha;
+          gl_PointSize = aAlpha > 0.003 ? clamp(aSize * uPx / -mv.z, 1.5, 24.0) : 0.0;
+        }`,
+      fragmentShader: `
+        varying vec3 vC; varying float vA;
+        void main() {
+          vec2 p = gl_PointCoord * 2.0 - 1.0; float r = dot(p, p);
+          if (r > 1.0) discard;
+          float core = exp(-r * 6.0);
+          gl_FragColor = vec4(mix(vC, vec3(1.0), core * 0.6), vA * min(1.0, core + (1.0 - r) * 0.3));
+        }`,
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false;
+    scene.add(pts);
+    const tip = new THREE.Vector3(), dir = new THREE.Vector3();
+    const GOLD = [1, 0.78, 0.32], WHITE = [1, 0.96, 0.85];
+    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    function emit(n) {
+      rocket.updateWorldMatrix(true, false);
+      tip.copy(rocketSparkAt).applyMatrix4(rocket.matrixWorld);
+      const ws = rocket.getWorldScale(dir).x;
+      for (let k = 0; k < n; k++) {
+        const i = next; next = (next + 1) % NS;
+        const j = i * 3;
+        P[j] = tip.x; P[j + 1] = tip.y; P[j + 2] = tip.z;
+        dir.set(rand(-1, 1), rand(-0.6, 1), rand(-1, 1)).normalize().multiplyScalar(rand(0.6, 1.9) * ws);
+        V[j] = dir.x; V[j + 1] = dir.y; V[j + 2] = dir.z;
+        const c = Math.random() < 0.6 ? GOLD : WHITE;
+        Cc[j] = c[0]; Cc[j + 1] = c[1]; Cc[j + 2] = c[2];
+        age[i] = 0; max[i] = rand(0.18, 0.5); S[i] = rand(0.03, 0.055) * ws;
+      }
+    }
+    function update(dt, t) {
+      const on = rocket.visible && rocket.scale.x > 0.3 && !reduceMotion;
+      if (on) {
+        // fizz in quick, uneven bursts
+        acc += dt * (55 + 70 * Math.max(0, Math.sin(t * 9.3) * Math.sin(t * 4.1 + 1)));
+        if (Math.random() < dt * 3) acc += 6;
+        const n = acc | 0; acc -= n;
+        if (n) emit(Math.min(n, 30));
+      }
+      mat.uniforms.uPx.value = renderer.domElement.height / (2 * tanV);
+      for (let i = 0; i < NS; i++) {
+        if (age[i] >= max[i]) { A[i] = 0; continue; }
+        const j = i * 3;
+        age[i] += dt;
+        const k = age[i] / max[i], dr = Math.exp(-2.2 * dt);
+        V[j] *= dr; V[j + 1] = V[j + 1] * dr - 3.2 * dt; V[j + 2] *= dr;
+        P[j] += V[j] * dt; P[j + 1] += V[j + 1] * dt; P[j + 2] += V[j + 2] * dt;
+        const fl = 0.6 + 0.4 * Math.sin(t * 47 + i * 1.7);
+        A[i] = k >= 1 ? 0 : (1 - k) * (1 - k) * fl;
+      }
+      aP.needsUpdate = aC.needsUpdate = aA.needsUpdate = aS.needsUpdate = true;
+      if (rocketLight) rocketLight.intensity = on ? 0.5 + 0.18 * Math.sin(t * 23) * Math.sin(t * 13.7 + 0.4) + Math.random() * 0.12 : (reduceMotion ? 0.5 : 0) * rocket.scale.x;
+    }
+    return { update };
+  })();
+  // per frame: tuck it away while the heart box is carried, then fizz
+  function updateRocket(dt, t, hold) {
+    if (!ROCKET.enabled) return;
+    const s = 1 - Math.min(1, hold * 1.6);
+    rocket.scale.setScalar(Math.max(0.001, s * s * (3 - 2 * s)));
+    rocket.visible = s > 0.001;
+    RocketSparks.update(dt, t);
+  }
+
   // koala materials: squash targets
   const meshesForRay = [];
   koala.traverse(o => { if (o.isMesh) meshesForRay.push(o); });
@@ -3165,8 +3372,8 @@
 
   // greet once the scene is up: wave + a bubble that goes away GREET.seconds after the visitor arrived
   const GREET = Object.assign({ text: 'Hi! How are you today?', seconds: 15 }, N.greeting || {});
-  // ===== DEFAULT: WAVING START (commented out: the koala dances by default now, see DEFAULT: DANCING) =====
-  // setTimeout(() => startWave(2.6), 1600);
+  // ===== DEFAULT: WAVING START (active again: the koala sits and waves; the dance is commented out, see DEFAULT: DANCING) =====
+  setTimeout(() => startWave(2.6), 1600);
   // ===== DEFAULT: WAVING END =====
   if (GREET.text) setTimeout(() => {
     if (bubbleOn || !pcEl.hidden || zoomId) return;
@@ -3218,7 +3425,8 @@
      `world`, so they turn with a swipe; sun, moon, clouds, birds, balloon and stars are placed by screen position
      (above the horizon) so they stay in frame on any screen shape. Nothing here casts shadows.
      States: morning 06:00-10:59, afternoon 11:00-16:59, evening 17:00-18:00, night 18:01-05:59.
-     Debug: ?time=morning|afternoon|evening|night, or KOALA_TIME.set('night') / KOALA_TIME.set(null) in the console. */
+     Debug: ?time=morning|afternoon|evening|night, or KOALA_TIME.set('night') / KOALA_TIME.set(null) in the console.
+     ?time=newyear (or KOALA_TIME.set('newyear')) shows the night sky with the New Year's fireworks (see Fireworks). */
   const Sky = (() => {
     const STATES = ['morning', 'afternoon', 'evening', 'night'];
     const BLEND_S = 4;                 // seconds to cross-fade when the time of day changes
@@ -3265,14 +3473,16 @@
       return 'night';
     }
     const q = new URLSearchParams(location.search).get('time');
-    let forced = STATES.includes(q) ? q : null;
-    let current = forced || stateAt(jakartaMinutes());
+    let forcedNY = q === 'newyear';                                // preview: night sky + fireworks at any hour
+    let forced = STATES.includes(q) ? q : (forcedNY ? 'night' : null);
+    let nowMin = jakartaMinutes();                                 // Jakarta clock, minutes since midnight (read every RECHECK_MS)
+    let current = forced || stateAt(nowMin);
     const w = STATES.map(s => (s === current ? 1 : 0));          // blend weights, eased towards the current state
-    function recheck() { current = forced || stateAt(jakartaMinutes()); }
+    function recheck() { nowMin = jakartaMinutes(); current = forced || stateAt(nowMin); }
     setInterval(recheck, RECHECK_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) recheck(); });
     window.KOALA_TIME = {
-      set(name) { forced = STATES.includes(name) ? name : null; recheck(); return current; },
+      set(name) { forcedNY = name === 'newyear'; forced = STATES.includes(name) ? name : (forcedNY ? 'night' : null); recheck(); return current; },
       get state() { return current; },
       get jakarta() { const m = jakartaMinutes(); return `${String(m / 60 | 0).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; },
     };
@@ -3651,7 +3861,282 @@
       }
     }
     hero.classList.add('sky');
-    return { update, get state() { return current; } };
+    return {
+      update, get state() { return current; },
+      get minutes() { return nowMin; }, get newYearPreview() { return forcedNY; },
+      get horizon() { return hy; }, get night() { return w[3]; }, moon: moonG,
+    };
+  })();
+
+  /* ---------- New Year's fireworks: 23:00-02:00 Jakarta time (Asia/Jakarta, WIB, UTC+7) ----------
+     Rockets rise with a sparkling, slightly curved trail and a glowing head, then burst at the top into a
+     chrysanthemum, a golden weeping willow, a glittering ring or (now and then) a heart. Most go up far behind
+     the meadow hills (the hills hide the launches); now and then a closer one pops beside the island, behind
+     the tree, out at the sides of the screen, so it never covers the koala's face or the page's buttons.
+     Every spark comes from one fixed pool drawn as a single additive Points cloud (no per-frame allocation).
+     Each big burst also flashes a soft glow in the sky and a coloured light over the hills, clouds and leaves.
+     Hours: notes.js `newYearFireworks` (from / to, wrapping past midnight). Preview at any hour with
+     ?time=newyear, KOALA_TIME.set('newyear'), or KOALA_TIME.fireworks(true / false / null = follow the clock).
+     Off for visitors who ask for reduced motion. */
+  const Fireworks = (() => {
+    const CFG = Object.assign({ enabled: true, from: 23, to: 2 }, N.newYearFireworks || {});
+    const POOL = 4500;                                     // sparks in the pool (trails + bursts)
+    const FAR_EVERY = [0.45, 1.3], NEAR_EVERY = [4.5, 9];  // seconds between launches
+    const COLS = [0xf7d58b, 0xf2f5ff, 0xff8fbf, 0xe8344f, 0x76a2ff, 0xc9a6ff].map(c => new THREE.Color(c));
+    //            champagne gold, silver-white, rose pink, ruby red, sapphire, lilac
+    const SILVER = COLS[1], ROSE = COLS[2], RUBY = COLS[3];
+    const WILLOW = new THREE.Color(0xffc25a), TRAIL = new THREE.Color(0xffe2a8);
+    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+
+    /* ----- spark pool (struct of arrays) ----- */
+    const P = new Float32Array(POOL * 3), C = new Float32Array(POOL * 3), S = new Float32Array(POOL), A = new Float32Array(POOL);
+    const V = new Float32Array(POOL * 3), BC = new Float32Array(POOL * 3);
+    const age = new Float32Array(POOL), maxAge = new Float32Array(POOL), drag = new Float32Array(POOL), grav = new Float32Array(POOL);
+    const size0 = new Float32Array(POOL), amp = new Float32Array(POOL), strobe = new Float32Array(POOL), ph = new Float32Array(POOL);
+    const trailEvery = new Float32Array(POOL), trailT = new Float32Array(POOL);
+    const alive = new Uint8Array(POOL);
+    const free = [];
+    for (let i = POOL - 1; i >= 0; i--) free.push(i);
+    // o: { life, drag, g, size, amp, strobe, trail } (sizes / gravity in world units)
+    function spark(x, y, z, vx, vy, vz, col, o) {
+      if (!free.length) return -1;
+      const i = free.pop(), j = i * 3;
+      P[j] = x; P[j + 1] = y; P[j + 2] = z; V[j] = vx; V[j + 1] = vy; V[j + 2] = vz;
+      BC[j] = col.r; BC[j + 1] = col.g; BC[j + 2] = col.b;
+      age[i] = 0; maxAge[i] = o.life; drag[i] = o.drag || 0; grav[i] = o.g || 0;
+      size0[i] = o.size; amp[i] = o.amp === undefined ? 1 : o.amp; strobe[i] = o.strobe || 0; ph[i] = Math.random() * 6.28;
+      trailEvery[i] = o.trail || 0; trailT[i] = Math.random() * (o.trail || 0);
+      alive[i] = 1;
+      return i;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    const attr = (arr, n) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
+    const aP = attr(P, 3), aC = attr(C, 3), aS = attr(S, 1), aA = attr(A, 1);
+    geo.setAttribute('position', aP); geo.setAttribute('aCol', aC); geo.setAttribute('aSize', aS); geo.setAttribute('aAlpha', aA);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      uniforms: { uPx: { value: 400 } },
+      vertexShader: `
+        attribute vec3 aCol; attribute float aSize, aAlpha; uniform float uPx; varying vec3 vC; varying float vA;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          vC = aCol; vA = aAlpha;
+          gl_PointSize = aAlpha > 0.003 ? clamp(aSize * uPx / -mv.z, 1.5, 40.0) : 0.0;
+        }`,
+      fragmentShader: `
+        varying vec3 vC; varying float vA;
+        void main() {
+          vec2 p = gl_PointCoord * 2.0 - 1.0;
+          float r = dot(p, p);
+          if (r > 1.0) discard;
+          float core = exp(-r * 6.0), glow = (1.0 - r) * 0.45;
+          gl_FragColor = vec4(mix(vC, vec3(1.0), core * 0.55), vA * min(1.0, core + glow));
+        }`,
+    });
+    const points = new THREE.Points(geo, mat);
+    points.frustumCulled = false; points.visible = false;
+    scene.add(points);
+
+    /* ----- sky glow sprites + coloured flash lights (added once, so no shader recompiles later) ----- */
+    const glowTex = (() => {
+      const s = 128, c = document.createElement('canvas');
+      c.width = c.height = s;
+      const g = c.getContext('2d'), r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+      r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.3, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = r; g.fillRect(0, 0, s, s);
+      return new THREE.CanvasTexture(c);
+    })();
+    const glows = [];
+    for (let i = 0; i < 6; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+      sp.visible = false; sp.userData.a = 0; sp.userData.peak = 0;
+      scene.add(sp); glows.push(sp);
+    }
+    const flashes = [];
+    for (let i = 0; i < 2; i++) { const l = new THREE.PointLight(0xffffff, 0, 0); scene.add(l); flashes.push(l); }
+
+    /* ----- rockets ----- */
+    const rockets = [];
+    const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vM = new THREE.Vector3(), camR = new THREE.Vector3(), camU = new THREE.Vector3(), camF = new THREE.Vector3();
+    // a world point at screen position (ndc x, ndc y), `R` from the camera
+    const atScreen = (out, x, y, R) => out.set(x, y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(R).add(camera.position);
+    let nearSide = 1;
+    function launch(near) {
+      if (free.length < 400 || rockets.length > 7) return;
+      camera.updateMatrixWorld();
+      const hy = Sky.horizon;
+      let x, f, R;
+      if (near) {
+        nearSide = -nearSide;
+        x = nearSide * rand(0.58, 0.86); f = rand(0.5, 0.82);
+        R = camera.position.length() + rand(9, 16);                  // just behind the island
+      } else {
+        x = rand(-0.9, 0.9); f = rand(0.32, 0.86); R = rand(250, 330);
+        if (Sky.moon.visible) {                                       // keep clear of the moon
+          Sky.moon.getWorldPosition(vM).project(camera);
+          const y = hy + (1 - hy) * f;
+          if (Math.abs(x - vM.x) < 0.24 && Math.abs(y - vM.y) < 0.3) x = vM.x - Math.sign(vM.x || 1) * rand(0.32, 0.7);
+        }
+      }
+      const y = hy + (1 - hy) * f, U = 2 * R * tanV;               // U: screen height in world units at that distance
+      const top = atScreen(new THREE.Vector3(), x, y, R);
+      const start = near ? top.clone().add(vA.set(rand(-0.03, 0.03) * U, -1.0 * U, 0))          // from below the screen
+        : atScreen(new THREE.Vector3(), x + rand(-0.04, 0.04), hy - 0.03, R);                     // from behind the hills
+      camR.setFromMatrixColumn(camera.matrixWorld, 0);
+      const roll = Math.random();
+      const type = roll < 0.36 ? 'chrys' : roll < 0.6 ? 'willow' : roll < 0.88 ? 'ring' : 'heart';
+      let c1 = COLS[Math.random() * COLS.length | 0], c2 = COLS[Math.random() * COLS.length | 0];
+      if (type === 'heart') { c1 = Math.random() < 0.5 ? ROSE : RUBY; c2 = c1 === ROSE ? RUBY : ROSE; }
+      rockets.push({ start, top, side: camR.clone(), curve: rand(-0.035, 0.035) * U, k: 0, T: near ? rand(1.0, 1.35) : rand(1.3, 1.9),
+        U, near, type, c1, c2, pos: start.clone() });
+    }
+
+    function burst(r) {
+      const { top: o, U, near, type, c1, c2 } = r;
+      camera.updateMatrixWorld();
+      camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1); camF.setFromMatrixColumn(camera.matrixWorld, 2);
+      const k = near ? 0.65 : 1;                                       // closer bursts are a little smaller on screen
+      const glitter = Math.random() < 0.5;
+      let flashCol = c1;
+      if (type === 'chrys') {
+        const n = near ? 90 : 150, v = U * rand(0.3, 0.38) * k;
+        for (let i = 0; i < n; i++) {                                // evenly spread over a sphere, a little jitter
+          const yy = 1 - 2 * (i + 0.5) / n, rr = Math.sqrt(1 - yy * yy), a = i * 2.39996 + Math.random() * 0.2;
+          const sp = v * rand(0.93, 1.07);
+          spark(o.x, o.y, o.z, Math.cos(a) * rr * sp, yy * sp, Math.sin(a) * rr * sp, Math.random() < 0.7 ? c1 : c2,
+            { life: rand(1.7, 2.3), drag: 1.7, g: 0.08 * U * k, size: 0.012 * U, strobe: glitter ? 1 : 0 });
+        }
+      } else if (type === 'willow') {
+        flashCol = WILLOW;
+        const n = near ? 70 : 110, v = U * rand(0.2, 0.25) * k;
+        for (let i = 0; i < n; i++) {
+          const yy = 1 - 2 * (i + 0.5) / n, rr = Math.sqrt(1 - yy * yy), a = i * 2.39996;
+          const sp = v * rand(0.9, 1.08);
+          spark(o.x, o.y, o.z, Math.cos(a) * rr * sp, yy * sp + v * 0.15, Math.sin(a) * rr * sp, WILLOW,
+            { life: rand(3.1, 3.8), drag: 1.15, g: 0.14 * U * k, size: 0.011 * U, trail: 0.07, strobe: 0.4 });
+        }
+      } else if (type === 'ring') {
+        // a ring in a plane tipped a little away from the screen, so it reads as a tilted hoop
+        const n = near ? 64 : 96, v = U * 0.3 * k;
+        vA.copy(camR).applyAxisAngle(camU, rand(-0.5, 0.5));
+        vB.copy(camU).applyAxisAngle(camR, rand(0.25, 0.8) * (Math.random() < 0.5 ? -1 : 1));
+        for (let i = 0; i < n; i++) {
+          const a = i / n * Math.PI * 2, ca = Math.cos(a) * v, sa = Math.sin(a) * v;
+          spark(o.x, o.y, o.z, vA.x * ca + vB.x * sa, vA.y * ca + vB.y * sa, vA.z * ca + vB.z * sa, c1,
+            { life: rand(1.7, 2.1), drag: 1.9, g: 0.05 * U * k, size: 0.012 * U, strobe: 1 });
+        }
+        for (let i = 0; i < (near ? 16 : 26); i++) {                 // a little sparkle in the middle
+          vM.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(v * rand(0.1, 0.3));
+          spark(o.x, o.y, o.z, vM.x, vM.y, vM.z, c2 === c1 ? SILVER : c2, { life: rand(1.0, 1.5), drag: 2, g: 0.04 * U * k, size: 0.01 * U, strobe: 1 });
+        }
+      } else {
+        // heart, facing the screen (tilted a touch); high drag keeps the shape while it hangs
+        const n = near ? 72 : 110, v = U * 0.3 * k, tilt = rand(-0.25, 0.25);
+        vA.copy(camR).applyAxisAngle(camF, tilt); vB.copy(camU).applyAxisAngle(camF, tilt);
+        for (let i = 0; i < n; i++) {
+          const a = i / n * Math.PI * 2, s = Math.sin(a);
+          const hx = 16 * s * s * s / 17, hyy = (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 17;
+          spark(o.x, o.y, o.z, (vA.x * hx + vB.x * hyy) * v, (vA.y * hx + vB.y * hyy) * v, (vA.z * hx + vB.z * hyy) * v, i % 5 ? c1 : c2,
+            { life: rand(1.9, 2.3), drag: 2.3, g: 0.03 * U * k, size: 0.012 * U, strobe: 0.6 });
+        }
+      }
+      // flash: soft glow in the sky round the burst + a coloured light over the hills, clouds and canopy
+      const gl = glows.reduce((a, b) => (b.userData.a < a.userData.a ? b : a));
+      gl.position.copy(o); gl.scale.setScalar(U * (near ? 0.45 : 0.6)); gl.material.color.copy(flashCol);
+      gl.userData.a = 1; gl.userData.peak = near ? 0.22 : 0.3; gl.visible = true;
+      const fl = flashes.reduce((a, b) => (b.intensity < a.intensity ? b : a));
+      vM.set(o.x, 0, o.z).normalize();
+      fl.position.set(vM.x * 22, 24, vM.z * 22);                     // high over the island, toward the burst
+      fl.color.copy(flashCol); fl.intensity = near ? 0.32 : 0.22;   // subtle: a tint, not a floodlight
+    }
+
+    /* ----- when ----- */
+    let forceOn = null;                                              // KOALA_TIME.fireworks(...)
+    const inWindow = () => {
+      const h = Sky.minutes / 60 | 0;                                // Jakarta hour
+      return CFG.from > CFG.to ? (h >= CFG.from || h < CFG.to) : (h >= CFG.from && h < CFG.to);   // 23-02 wraps past midnight
+    };
+    const active = () => !reduceMotion && (forceOn !== null ? forceOn : CFG.enabled && (Sky.newYearPreview || inWindow()));
+    if (window.KOALA_TIME) {
+      window.KOALA_TIME.fireworks = on => { forceOn = on === undefined ? !active() : on; return active(); };
+      Object.defineProperty(window.KOALA_TIME, 'newYear', { get: active });
+    }
+
+    /* ----- per frame ----- */
+    let nextFar = 0.8, nextNear = rand(3, 5), salvo = 0, salvoT = 0, live = 0;
+    function update(dt, t) {
+      if (active()) {
+        if ((nextFar -= dt) <= 0) {
+          launch(false);
+          nextFar = rand(FAR_EVERY[0], FAR_EVERY[1]);
+          if (Math.random() < 0.18) { salvo = 2 + (Math.random() * 2 | 0); salvoT = 0.18; }   // now and then a quick volley
+        }
+        if (salvo > 0 && (salvoT -= dt) <= 0) { launch(false); salvo--; salvoT = rand(0.12, 0.3); }
+        if ((nextNear -= dt) <= 0) { launch(true); nextNear = rand(NEAR_EVERY[0], NEAR_EVERY[1]); }
+      }
+
+      let glowOn = false;
+      for (const g of glows) {
+        if (!g.visible) continue;
+        g.userData.a *= Math.exp(-dt * 3.2);
+        g.material.opacity = g.userData.peak * g.userData.a * Sky.night;
+        if (g.userData.a < 0.01) { g.visible = false; g.userData.a = 0; } else glowOn = true;
+      }
+      for (const l of flashes) l.intensity = l.intensity > 0.005 ? l.intensity * Math.exp(-dt * 3.4) : 0;
+
+      if (!rockets.length && !live && !glowOn) { points.visible = false; return; }
+      points.visible = true;
+      mat.uniforms.uPx.value = renderer.domElement.height / (2 * tanV);
+
+      // rockets: ease out toward the top along a gentle curve, shedding sparks
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const r = rockets[i];
+        r.k += dt / r.T;
+        const k = Math.min(1, r.k), e = 1 - Math.pow(1 - k, 2.2);
+        vA.copy(r.pos);
+        r.pos.lerpVectors(r.start, r.top, e).addScaledVector(r.side, r.curve * Math.sin(Math.PI * k));
+        const U = r.U, n = 2 + (Math.random() * 2 | 0);
+        for (let s = 0; s < n; s++) {
+          const q = Math.random();                                   // spread along this frame's path
+          spark(vA.x + (r.pos.x - vA.x) * q, vA.y + (r.pos.y - vA.y) * q, vA.z + (r.pos.z - vA.z) * q,
+            rand(-0.012, 0.012) * U, rand(-0.04, -0.01) * U, rand(-0.012, 0.012) * U, TRAIL,
+            { life: rand(0.4, 0.7), drag: 2.2, g: 0.04 * U, size: 0.0075 * U, amp: 0.85, strobe: 0.5 });
+        }
+        spark(r.pos.x, r.pos.y, r.pos.z, 0, 0, 0, SILVER, { life: 0.07, size: 0.02 * U * (1 - k * 0.3) });   // glowing head
+        if (k >= 1) { burst(r); rockets.splice(i, 1); }
+      }
+
+      // sparks: gravity, drag, twinkle, fade
+      live = 0;
+      for (let i = 0; i < POOL; i++) {
+        if (!alive[i]) continue;
+        const j = i * 3;
+        age[i] += dt;
+        const k = age[i] / maxAge[i];
+        if (k >= 1) { alive[i] = 0; A[i] = 0; free.push(i); continue; }
+        live++;
+        const dr = Math.exp(-drag[i] * dt);
+        V[j] *= dr; V[j + 1] = V[j + 1] * dr - grav[i] * dt; V[j + 2] *= dr;
+        P[j] += V[j] * dt; P[j + 1] += V[j + 1] * dt; P[j + 2] += V[j + 2] * dt;
+        let a = amp[i] * Math.min(1, age[i] / 0.05) * (1 - sm((k - 0.35) / 0.65));
+        const st = strobe[i] * sm((k - 0.45) / 0.2);                // glitter late in life: flicker + whiten
+        if (st > 0) { const fl = Math.sin(t * 30 + ph[i]); a *= 1 - st * 0.75 * (1 - fl * fl); }
+        const wk = st * 0.6;
+        C[j] = BC[j] + (1 - BC[j]) * wk; C[j + 1] = BC[j + 1] + (1 - BC[j + 1]) * wk; C[j + 2] = BC[j + 2] + (1 - BC[j + 2]) * wk;
+        A[i] = a * Sky.night;
+        S[i] = size0[i] * (1 - 0.45 * k);
+        if (trailEvery[i] && (trailT[i] -= dt) <= 0) {               // willow: a faint drooping tail
+          trailT[i] = trailEvery[i];
+          const ti = spark(P[j], P[j + 1], P[j + 2], 0, 0, 0, WILLOW, { life: 0.7, drag: 3, g: grav[i] * 0.4, size: size0[i] * 0.6, amp: 0.45 * (1 - k) });
+          if (ti >= 0) live++;
+        }
+      }
+      aP.needsUpdate = aC.needsUpdate = aS.needsUpdate = aA.needsUpdate = true;
+    }
+    return { update, get active() { return active(); } };
   })();
 
   /* ---------- side 2: a Polaroid glued to the trunk (upper left, under where the branches sprout) ----------
@@ -4959,10 +5444,11 @@
 
     // waving (greeting, after clicks, and every so often on its own)
     // (the automatic wave only happens while sitting at home; clicks wave anywhere)
-    // ===== DEFAULT: WAVING START (commented out: at home it dances instead; to switch back, use this line and comment the one below it) =====
-    // if (N.autoWave && !dragging && !bubbleOn && (KB.atHome() || KB.atPicnic()) && !KB.kissing() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }
+    // ===== DEFAULT: WAVING START (active: sitting at home or at the picnic it waves every so often) =====
+    if (N.autoWave && !dragging && !bubbleOn && (KB.atHome() || KB.atPicnic()) && !KB.kissing() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }
     // ===== DEFAULT: WAVING END =====
-    if (N.autoWave && !dragging && !bubbleOn && KB.atPicnic() && !KB.kissing() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }   // picnic only (DEFAULT: DANCING)
+    // ===== DEFAULT: DANCING (commented out; to dance again, use this line and comment the WAVING line above) =====
+    // if (N.autoWave && !dragging && !bubbleOn && KB.atPicnic() && !KB.kissing() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }   // picnic only (DEFAULT: DANCING)
     waveTimer = Math.max(0, waveTimer - dt);
     waveAmt += ((waveTimer > 0 ? 1 : 0) - waveAmt) * Math.min(1, dt * 7);
     const idleL = Math.sin(t * 1.1) * 0.03;
@@ -4973,7 +5459,7 @@
     armL.rotation.z = (idleL + KB.pose.stand * 0.25) * (1 - waveAmt) + waveAmt * (0.75 + Math.sin(t * 13) * 0.3);
     armL.rotation.x = -armSwing * (1 - waveAmt) + waveAmt * -0.15;
     head.rotation.z += waveAmt * 0.07;
-    armR.rotation.z = Math.sin(t * 1.1 + 1) * -0.02 - KB.pose.stand * 0.25;
+    armR.rotation.z = Math.sin(t * 1.1 + 1) * -0.02 - KB.pose.stand * 0.25 + KB.pose.stand * RK.STAND_ARM_OUT * (ROCKET.enabled ? rocket.scale.x : 0);   // holding the rocket out while standing
     armR.rotation.x = armSwing;
     // carrying the heart: both arms forward round it; the right one swings up for each throw
     const hk = KB.pose.hold;
@@ -5008,42 +5494,42 @@
     const tp = HeartBox.throwPose();
     if (tp > 0) armR.rotation.x -= Math.sin(Math.PI * tp) * 1.1;
 
-    // ===== DEFAULT: DANCING START (active; to go back to the old sitting + waving default, comment this block
-    //       and use the DEFAULT: WAVING lines instead) =====
+    // ===== DEFAULT: DANCING START (commented out: the koala sits and waves again; to dance again, uncomment the lines
+    //       below and use the DEFAULT: DANCING auto-wave line instead of the WAVING one) =====
     // At home on its branch the koala dances in its seat to a steady beat: sways and bounces, nods, kicks its
     // feet in turn, and swaps every 8 beats between pumping both paws in front of its chest and pointing one
     // paw up and out (left, right, left ...). Every move stays in front of / beside the body, clear of the
     // leaves, the jar and the hat. A click still waves back: the left paw hands over to the wave, then returns.
-    danceAmt += ((KB.atHome() && !reduceMotion ? 1 : 0) - danceAmt) * Math.min(1, dt * 4);
-    if (danceAmt > 0.001) {
-      const d = danceAmt, PI = Math.PI, beat = t * DANCE.bpm / 60;
-      const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-      const sway = Math.sin(PI * beat), hit = sway * sway;          // sway: one side per beat; hit: a bounce on every beat
-      koala.rotation.z += sway * DANCE.sway * d;
-      koala.rotation.y += Math.sin(PI * beat + 0.6) * DANCE.twist * d;
-      koala.position.y += hit * DANCE.bounce * d;
-      head.rotation.z -= sway * DANCE.tilt * d;
-      for (const [L, k] of [[legL, Math.max(0, sway)], [legR, Math.max(0, -sway)]]) {   // feet kick forward in turn
-        L.leg.rotation.x -= k * DANCE.kick * d; L.foot.rotation.x += k * DANCE.kick * d * 0.85;
-      }
+    // danceAmt += ((KB.atHome() && !reduceMotion ? 1 : 0) - danceAmt) * Math.min(1, dt * 4);
+    // if (danceAmt > 0.001) {
+      // const d = danceAmt, PI = Math.PI, beat = t * DANCE.bpm / 60;
+      // const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+      // const sway = Math.sin(PI * beat), hit = sway * sway;          // sway: one side per beat; hit: a bounce on every beat
+      // koala.rotation.z += sway * DANCE.sway * d;
+      // koala.rotation.y += Math.sin(PI * beat + 0.6) * DANCE.twist * d;
+      // koala.position.y += hit * DANCE.bounce * d;
+      // head.rotation.z -= sway * DANCE.tilt * d;
+      // for (const [L, k] of [[legL, Math.max(0, sway)], [legR, Math.max(0, -sway)]]) {   // feet kick forward in turn
+        // L.leg.rotation.x -= k * DANCE.kick * d; L.foot.rotation.x += k * DANCE.kick * d * 0.85;
+      // }
       // arms: targets for each paw in body space, aimed from the shoulder (both arms in the hanging shape)
-      const phrase = (beat / 8) % 2;                                  // 0..1 pump, 1..2 point
-      const m = sm((phrase - 1) / 0.25) * (1 - sm((phrase - 1.75) / 0.25));
-      const u = sm(0.5 + Math.sin(PI * beat / 2) * 1.5);              // which paw points: 1 left, 0 right (every 2 beats)
-      for (const [arm, sx, up, base] of [[armL, -1, u, ARM_L_BASE], [armR, 1, 1 - u, ARM_R_BASE]]) {
-        const pump = sx < 0 ? sway : -sway;
-        danceTgt.set(sx * 0.72, 0.55 + pump * 0.35, 1.45);
-        danceTgt2.set(sx * 0.85, -0.05, 1.35).lerp(danceUp.set(sx * 1.9, 0.95, 1.05), up);
-        danceTgt.lerp(danceTgt2, m);
-        const e = armAim(dancePaw.set(sx * 0.35, -0.9, -0.25), base, danceTgt);
-        const da = d * (sx < 0 ? 1 - waveAmt : 1);
-        arm.rotation.x += (e.x - arm.rotation.x) * da; arm.rotation.y += (e.y - arm.rotation.y) * da; arm.rotation.z += (e.z - arm.rotation.z) * da;
+      // const phrase = (beat / 8) % 2;                                  // 0..1 pump, 1..2 point
+      // const m = sm((phrase - 1) / 0.25) * (1 - sm((phrase - 1.75) / 0.25));
+      // const u = sm(0.5 + Math.sin(PI * beat / 2) * 1.5);              // which paw points: 1 left, 0 right (every 2 beats)
+      // for (const [arm, sx, up, base] of [[armL, -1, u, ARM_L_BASE], [armR, 1, 1 - u, ARM_R_BASE]]) {
+        // const pump = sx < 0 ? sway : -sway;
+        // danceTgt.set(sx * 0.72, 0.55 + pump * 0.35, 1.45);
+        // danceTgt2.set(sx * 0.85, -0.05, 1.35).lerp(danceUp.set(sx * 1.9, 0.95, 1.05), up);
+        // danceTgt.lerp(danceTgt2, m);
+        // const e = armAim(dancePaw.set(sx * 0.35, -0.9, -0.25), base, danceTgt);
+        // const da = d * (sx < 0 ? 1 - waveAmt : 1);
+        // arm.rotation.x += (e.x - arm.rotation.x) * da; arm.rotation.y += (e.y - arm.rotation.y) * da; arm.rotation.z += (e.z - arm.rotation.z) * da;
         // keep the joint where it is in the body (instead of swinging about the shoulder group's origin)
-        if (sx < 0) danceJ.set(0, KISS_JOINT_S, 0).applyQuaternion(sleeveL.quaternion).add(sleeveL.position); else danceJ.copy(DANCE_JR);
-        danceJb.copy(danceJ).applyEuler(arm.rotation).sub(danceJ);
-        arm.position.copy(base).addScaledVector(danceJb, -da);
-      }
-    }
+        // if (sx < 0) danceJ.set(0, KISS_JOINT_S, 0).applyQuaternion(sleeveL.quaternion).add(sleeveL.position); else danceJ.copy(DANCE_JR);
+        // danceJb.copy(danceJ).applyEuler(arm.rotation).sub(danceJ);
+        // arm.position.copy(base).addScaledVector(danceJb, -da);
+      // }
+    // }
     // ===== DEFAULT: DANCING END =====
     if (!(window.KOALA_DEBUG && KOALA_DEBUG.freeze)) { HeartBox.update(dt); KissHearts.update(dt); }   // (the debug stepper drives them while frozen)
 
@@ -5173,8 +5659,10 @@
     camera.position.copy(camPos);
     camera.lookAt(camLook);
     Sky.update(dt, t, yaw);
+    Fireworks.update(dt, t);
     Polaroid.update(dt, t);
     updateHat(dt, t);
+    updateRocket(dt, t, KB.pose.hold);
 
     giant.style.transform = `translate(calc(-50% + ${(-pointer.x * 18).toFixed(1)}px), calc(-50% + ${(scroll * 80).toFixed(1)}px))`;
 

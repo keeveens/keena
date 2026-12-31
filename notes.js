@@ -7,14 +7,14 @@ window.KOALA_NOTES = {
 
   // Shown (the same one every time) when the koala is clicked. `image` is optional: use null for text only.
   message: {
-    text: 'How was your day? I hope it went as pretty as you mwehehehe. Keena miss N so much already!',
-    image: 'img/cutie.jpeg',
+    text: 'Error_404_You_Have_To_Wait_For_It',
+    image: 'img/redcross.jpg',
     imageAlt: 'Geeze',
   },
   // Bubble the koala shows when someone arrives. It disappears `seconds` after they first entered.
   // Use text: '' to turn it off.
   greeting: {
-    text: 'Happy Wednesday! Keena is Feeling Weird & Hungry Today….',
+    text: 'Keena is Very Happy and Cant Wait to See the Fireworks Today! Happy New Year N!',
     seconds: 15,
   },
   bubbleColor: '#e6d3a8',   // fill colour of the speech bubble (text stays dark, so keep it light)
@@ -23,7 +23,7 @@ window.KOALA_NOTES = {
   // Background song. Drop your file into the /audio folder and point `src` at it.
   // Browsers only allow sound after the visitor's first click/tap, so it starts then.
   music: {
-    src: 'audio/song.mp3',   // '' (empty) = no music
+    src: 'audio/song2.mp3',   // '' (empty) = no music
     title: 'Japanese Denim -  Daniel Caesar',               // optional, shown as a tooltip on the speaker button
     volume: 0.5,            // 0 – 1
     loop: true,
@@ -35,10 +35,10 @@ window.KOALA_NOTES = {
   // Use {name} for the koala's name. Leave a branch out to show a friendly default.
   branches: {
     top:       { title: 'BRANCHED',           text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image : null },
-    rightHigh: { title: 'You Haven\'nt Answer Yesterday\'s Question!',          text: 'Back to yesterday\’s unanswered question. Do you love me for who I am, or do you love the person you become when you\'re with me?', image: null },
-    rightMid:  { title: 'What Kind of Spell Are You On...',          text: 'You\’re extra cuteee todaayy cuz of the way u typee HAHAHAHAHA. ohh i hopee this is not seasonal like the drunk modee..', image: null },
+    rightHigh: { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    rightMid:  { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
     upperLeft: { title: 'BRANCHED',     text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    leftTall:  { title: 'A Soul\'s Call',      text: 'When you feel grateful for something i did, I will always say “i did it all with my heart, so you owe me nothing”, in a world where everybody just throws quantified expectations towards u', image: null },
+    leftTall:  { title: 'BRANCHED',      text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
     leftLow:   { title: 'BRANCHED',         text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
     lowBranch: { title: 'The napping branch', text: 'This sturdy branch holds Keena for up to twenty hours of sleep a day. It has never once complained.', image: null },
   },
@@ -98,15 +98,15 @@ window.KOALA_NOTES = {
     },
 
     // Front of the card: the picture, and the caption used on both the popup and the 3D card.
-    front: { image: 'img/urge.png', alt: 'Keena the koala napping in a gum tree', caption: 'Flip Me!' },
+    front: { image: 'img/nostalgic.png', alt: 'Keena the koala napping in a gum tree', caption: 'Flip Me!' },
     readHint: 'click to read →',   // small line on the 3D card
 
     // Back of the card.
-    title: 'There is something rather peculiar about missing someone.',
+    title: 'I Will Never  got Tired to Say How Much I Miss You!',
     body: [
-      "Sometimes, I find myself smiling at the most insignificant things simply because they remind me of you.for example  a familiar song, a passing conversation, a certain place, or even something silly that I know would make you laugh. And for a fleeting moment, it almost feels as though you're right here beside me.",
-      "If only you knew how many times a day I wish I could turn those little reminders into actual moments with you.",
-      "So save me a moment in your arms okay? I've got quite a lot of missing you to make up for!",
+      "I Miss my Cute, Clingy, Weird (in some occasion) Girlfriend sooo muchh i could just go crazy nowww! It\’s honestly rude of you to be this fun to be around and then just not be here right now, you know!",
+      "I Think when i did my coding earlier im pretty sure my brain has a problem because it keeps crashing and only displaying 'missing you' error messages…",
+      "So, there are no branches for today, and this mailbox is not long enough like the usual, because i have something to do for you tonight, but i guess you\’ll have to spare your time for atleast 20 minutes hehehehe, just wait yaaaa.",
     ],
     
     links: [
@@ -131,5 +131,19 @@ window.KOALA_NOTES = {
   //         otherwise the first word goes on the top line and the rest below it.
   partyHat: {
     text: 'Happy New Year',
+  },
+
+  // New Year's fireworks in the night sky, by Jakarta time (WIB).
+  //   from / to: hours (0-23). 23 and 2 means 23:00 until 02:00 (it wraps past midnight).
+  //   enabled: false turns them off. Preview them any time by adding ?time=newyear to the address.
+  newYearFireworks: {
+    enabled: true,
+    from: 23,
+    to: 2,
+  },
+
+  // The big New Year's rocket the koala holds (with a fizzing, lit fuse). false takes it away.
+  heldRocket: {
+    enabled: true,
   },
 };
