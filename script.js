@@ -1571,521 +1571,166 @@
     ears.push({ ear, sx, baseZ: ear.rotation.z });
   }
 
-  /* ---------- New Year party hat: glitter cone, gold band, feather boa, plume + brooch, chin strap ---------- */
-  // The script on the front comes from notes.js -> partyHat.text ("\n" picks the line break).
-  const NY_HAT = Object.assign({ text: 'Happy New Year' }, N.partyHat || {});
-  const hat = new THREE.Group();
-  hat.position.set(0.02, 0.85, 0.04);
-  hat.rotation.set(0.07, 0, -0.15);        // perched a touch towards the koala's left (screen right); the plume curls further out
-  head.add(hat);
-  const hatPlume = new THREE.Group();       // the feathers swing on their own: wind + hops, see updateHat()
-  const HAT_PLUME_Z = -0.5;               // the whole plume leans out to the side
-  let hatGlowMat = null;
+  /* ---------- brown corduroy newsboy cap ----------
+     Eight puffed panels gathered under a covered button on top, a slouchy crown that leans forward, a ribbed
+     band fitted to the head and a short curved brim over the forehead. Corduroy: ribs run up the crown
+     (vertical) and round the band and brim (horizontal). Two wooden buttons on the front-left of the crown
+     (viewer's left): a big dark-brown one with a small terracotta one tucked behind it.
+     The band is the exact line where a plane tilted forward cuts the head (slightly inflated), so the cap sits
+     snug all the way round whatever the head does. */
+  const cap = new THREE.Group();
+  head.add(cap);
   {
-    const H = 1.32, BR = 0.48, TR = 0.028;
     const V3 = THREE.Vector3;
-    // many small copies of one geometry -> one mesh (one draw call)
-    const merge = parts => {
-      const pos = [], nor = [], uvs = [], idx = [], v = new V3(), nm = new THREE.Matrix3();
-      for (const [geo, m] of parts) {
-        const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv, base = pos.length / 3;
-        nm.getNormalMatrix(m);
-        for (let i = 0; i < p.count; i++) {
-          v.fromBufferAttribute(p, i).applyMatrix4(m); pos.push(v.x, v.y, v.z);
-          v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); nor.push(v.x, v.y, v.z);
-          uvs.push(uv.getX(i), uv.getY(i));
-        }
-        for (let i = 0; i < geo.index.count; i++) idx.push(geo.index.getX(i) + base);
+    const TILT = 0.3;                                    // rad the cap tips forward over the forehead
+    const C0 = new V3(0, 0.86, 0.06);                      // where the band's plane passes through the head
+    const nUp = new V3(0, Math.cos(TILT), Math.sin(TILT)), e1 = new V3(1, 0, 0), e2 = new V3(0, -Math.sin(TILT), Math.cos(TILT));
+    const FIT = 0.035;                                   // the band sits this far off the fur
+    // distance from C0 along `d` to the inflated head ellipsoid
+    const hit = d => {
+      const a = HA + FIT, b = HB + FIT, c = HC + FIT;
+      const A = (d.x / a) ** 2 + (d.y / b) ** 2 + (d.z / c) ** 2;
+      const B = 2 * (C0.x * d.x / a ** 2 + C0.y * d.y / b ** 2 + C0.z * d.z / c ** 2);
+      const Cc = (C0.x / a) ** 2 + (C0.y / b) ** 2 + (C0.z / c) ** 2 - 1;
+      return (-B + Math.sqrt(B * B - 4 * A * Cc)) / (2 * A);
+    };
+    const dirAt = (phi, out) => out.copy(e1).multiplyScalar(Math.cos(phi)).addScaledVector(e2, Math.sin(phi));
+    const BH = 0.15;                                     // band height
+
+    // corduroy: rib stripes along one axis of a canvas, with a matching bump map
+    function cord(ribs, vertical, base) {
+      const W = 1024, H = 256, mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+      const col = mk(), bmp = mk(), g = col.getContext('2d'), b = bmp.getContext('2d');
+      const L = vertical ? W : H, step = L / ribs;
+      for (let i = 0; i < ribs; i++) {
+        const s0 = i * step;
+        const gr = vertical ? g.createLinearGradient(s0, 0, s0 + step, 0) : g.createLinearGradient(0, s0, 0, s0 + step);
+        const br = vertical ? b.createLinearGradient(s0, 0, s0 + step, 0) : b.createLinearGradient(0, s0, 0, s0 + step);
+        const j = 0.94 + Math.random() * 0.1;
+        const shade = k => `rgb(${base[0] * k * j | 0},${base[1] * k * j | 0},${base[2] * k * j | 0})`;
+        gr.addColorStop(0, shade(0.7)); gr.addColorStop(0.5, shade(1.12)); gr.addColorStop(1, shade(0.7));
+        br.addColorStop(0, '#222'); br.addColorStop(0.5, '#eee'); br.addColorStop(1, '#222');
+        g.fillStyle = gr; b.fillStyle = br;
+        if (vertical) { g.fillRect(s0, 0, step + 1, H); b.fillRect(s0, 0, step + 1, H); } else { g.fillRect(0, s0, W, step + 1); b.fillRect(0, s0, W, step + 1); }
       }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-      g.setIndex(idx);
+      // a little fuzz so it reads as velvet, not plastic
+      for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${Math.random() < 0.5 ? '255,235,210' : '40,20,10'},.05)`; g.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
+      const t = c => { const x = new THREE.CanvasTexture(c); x.wrapS = x.wrapT = THREE.RepeatWrapping; x.anisotropy = 8; return x; };
+      return { map: t(col), bumpMap: t(bmp) };
+    }
+    const BROWN = [139, 90, 58];
+    const crownTex = cord(8 * 18, true, BROWN);            // 8 panels x 18 ribs, running up the crown
+    // the panel seams: darker lines where the panels meet
+    {
+      const g = crownTex.map.image.getContext('2d');
+      for (let k = 0; k < 8; k++) { g.fillStyle = 'rgba(45,25,12,.55)'; g.fillRect((k / 8) * 1024 - 3, 0, 6, 256); }
+      crownTex.map.needsUpdate = true;
+    }
+    const bandTex = cord(6, false, [128, 82, 52]);
+    const brimTex = cord(9, false, [132, 85, 54]);
+    const corduroy = (tex, rx, ry) => {
+      tex.map.repeat.set(rx, ry); tex.bumpMap.repeat.set(rx, ry);
+      return new THREE.MeshStandardMaterial({ map: tex.map, bumpMap: tex.bumpMap, bumpScale: 0.018, roughness: 0.96, side: THREE.DoubleSide });
+    };
+    // a grid surface: fn(u, v, out) writes the point for u, v in [0, 1]
+    function grid(nu, nv, fn) {
+      const pos = [], uv = [], idx = [], p = new V3();
+      for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
+        fn(i / nu, j / nv, p); pos.push(p.x, p.y, p.z); uv.push(i / nu, j / nv);
+      }
+      for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+        const a = j * (nu + 1) + i, b2 = a + nu + 1;
+        idx.push(a, b2, a + 1, a + 1, b2, b2 + 1);
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx); geo.computeVertexNormals();
+      return geo;
+    }
+    const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; m.receiveShadow = true; cap.add(m); return m; };
+    const d = new V3();
+    const NU = 128;
+    const rAt = new Float32Array(NU + 1);
+    for (let i = 0; i <= NU; i++) rAt[i] = hit(dirAt(i / NU * Math.PI * 2, d));
+    const rOf = u => { const f = u * NU, i = Math.min(NU - 1, f | 0), k = f - i; return rAt[i] * (1 - k) + rAt[i + 1] * k; };
+
+    // band: from the fitted line, straight up the cap's axis, leaning in a touch
+    add(grid(NU, 4, (u, v, out) => {
+      const phi = u * Math.PI * 2;
+      dirAt(phi, d);
+      out.copy(C0).addScaledVector(d, rOf(u) + 0.012 - v * 0.03).addScaledVector(nUp, v * BH);
+    }), corduroy(bandTex, 14, 1));
+
+    // crown: puffed out over the band, gathered to a point on top; panels bulge between the seams,
+    // the top slouches forward and a little to the koala's left (screen right)
+    const PROFILE = new THREE.SplineCurve([[1.0, 0], [1.13, 0.07], [1.22, 0.18], [1.22, 0.3], [1.08, 0.42], [0.76, 0.51], [0.36, 0.56], [0.0, 0.58]]
+      .map(([r, h]) => new THREE.Vector2(r, h)));
+    const prof = PROFILE.getSpacedPoints(40);
+    const crownPt = (u, v, out) => {
+      const phi = u * Math.PI * 2, s = prof[Math.round(v * 40)];
+      dirAt(phi, d);
+      const panel = Math.sqrt(Math.abs(Math.sin(4 * phi + Math.PI / 2)));   // 0 on a seam, 1 mid-panel (a panel centred at the front)
+      const puff = 1 + 0.07 * (panel - 0.6) * Math.sin(Math.PI * Math.min(1, v * 1.15));
+      const slouch = Math.sin(Math.PI * v);
+      return out.copy(C0).addScaledVector(d, (rOf(u) + 0.012 - 0.03) * s.x * puff)
+        .addScaledVector(nUp, BH + s.y * 0.95)
+        .addScaledVector(e2, 0.08 * slouch).addScaledVector(e1, 0.04 * slouch);
+    };
+    add(grid(NU, 40, crownPt), corduroy(crownTex, 1, 1));
+    const top = new V3(); crownPt(0, 1, top);
+    const topBtn = blob(new THREE.MeshStandardMaterial({ map: crownTex.map, color: 0xd8c8b8, roughness: 0.95 }), 0.075, 0.045, 0.075, top.x, top.y, top.z, cap, sphereMid);
+    topBtn.quaternion.setFromUnitVectors(UP, nUp);
+
+    // brim: a short visor round the front, curving down, with a rolled edge
+    const BRIM_A = 1.2, BRIM_L = 0.34;
+    add(grid(60, 10, (u, v, out) => {
+      const phi = Math.PI / 2 + (u - 0.5) * 2 * BRIM_A;
+      dirAt(phi, d);
+      const reach = BRIM_L * Math.pow(Math.cos((u - 0.5) * Math.PI * 0.92), 0.6) * v;   // longest in the middle
+      return out.copy(C0).addScaledVector(d, rOf(phi / (Math.PI * 2)) + 0.012 + reach).addScaledVector(nUp, 0.01 - reach * reach * 0.9 - reach * 0.18);
+    }), corduroy(brimTex, 3, 1));
+    {
+      const edge = [];
+      for (let i = 0; i <= 60; i++) {
+        const u = i / 60, phi = Math.PI / 2 + (u - 0.5) * 2 * BRIM_A;
+        dirAt(phi, d);
+        const reach = BRIM_L * Math.pow(Math.cos((u - 0.5) * Math.PI * 0.92), 0.6);
+        edge.push(C0.clone().addScaledVector(d, rOf(phi / (Math.PI * 2)) + 0.012 + reach).addScaledVector(nUp, 0.01 - reach * reach * 0.9 - reach * 0.18));
+      }
+      add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(edge), 60, 0.016, 6, false), new THREE.MeshStandardMaterial({ color: 0x6f4429, roughness: 0.95 }));
+    }
+
+    // two wooden buttons on the front-left of the crown (viewer's left = koala's right, -x)
+    const btnProfile = [[0, 0.012], [0.55, 0.0], [0.8, 0.02], [0.93, 0.07], [1.0, 0.05], [1.0, 0.0], [0.0, -0.01]].map(([r, h]) => new THREE.Vector2(r, h));
+    const btnGeo = new THREE.LatheGeometry(btnProfile, 28);
+    const holeMat = new THREE.MeshStandardMaterial({ color: 0x2a160c, roughness: 1 });
+    const threadMat = new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 1 });
+    const button = (u, v, size, color, lift) => {
+      const p = new V3(), pu = new V3(), pv = new V3();
+      crownPt(u, v, p); crownPt(u + 0.004, v, pu); crownPt(u, v + 0.03, pv);
+      const n = new V3().crossVectors(pv.sub(p), pu.sub(p)).normalize();
+      if (n.dot(new V3().subVectors(p, C0)) < 0) n.negate();
+      const g = new THREE.Group();
+      g.position.copy(p).addScaledVector(n, lift);
+      g.quaternion.setFromUnitVectors(UP, n);
+      const disc = new THREE.Mesh(btnGeo, new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.05 }));
+      disc.scale.set(size, size * 1.6, size);
+      disc.castShadow = true;
+      g.add(disc);
+      for (const sx of [-1, 1]) {                                            // two holes, a thread across
+        const h = new THREE.Mesh(new THREE.CylinderGeometry(size * 0.13, size * 0.13, 0.006, 10), holeMat);
+        h.position.set(sx * size * 0.24, 0.013 * size / 0.1, 0); g.add(h);
+      }
+      const th = new THREE.Mesh(new THREE.BoxGeometry(size * 0.55, 0.008, size * 0.09), threadMat);
+      th.position.y = 0.016 * size / 0.1; g.add(th);
+      g.rotateY(0.5);
+      cap.add(g);
       return g;
     };
-    const mtx = (x, y, z, sx, sy, sz, q) => new THREE.Matrix4().compose(new V3(x, y, z), q || new THREE.Quaternion(), new V3(sx, sy, sz));
-
-    // --- cone: midnight-navy glitter, gold + silver sparkles, star specks and the golden script ---
-    // canvas top = the tip; u 0.5 = the front (thetaStart = PI)
-    const CW = 2048, CH = 1024;
-    const coneC = document.createElement('canvas'); coneC.width = CW; coneC.height = CH;
-    const glowC = document.createElement('canvas'); glowC.width = CW / 2; glowC.height = CH / 2;
-    const sparks = [];
-    for (let i = 0; i < 1300; i++) sparks.push([Math.random() * CW, Math.random() * CH, rand(0.7, 2.2), Math.random() < 0.55, Math.random()]);
-    const specks = [];
-    for (let i = 0; i < 70; i++) specks.push([Math.random() * CW, Math.random() * (CH - 120), rand(5, 11), Math.random() < 0.6]);
-    const grain = [];
-    for (let i = 0; i < 9000; i++) grain.push([Math.random() * CW, Math.random() * CH, Math.random()]);
-    const starPath = (g, x, y, r) => {               // 4-point twinkle
-      g.beginPath();
-      for (let k = 0; k < 8; k++) {
-        const a = k * Math.PI / 4 - Math.PI / 2, rr = k % 2 ? r * 0.22 : r;
-        g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-      }
-      g.closePath();
-    };
-    const lines = String(NY_HAT.text || '').includes('\n')
-      ? String(NY_HAT.text).split('\n').slice(0, 2)
-      : (() => { const w = String(NY_HAT.text || '').trim().split(/\s+/); return w.length > 1 ? [w[0], w.slice(1).join(' ')] : [w[0] || '']; })();
-    const drawHat = () => {
-      const g = coneC.getContext('2d'), e = glowC.getContext('2d');
-      const bg = g.createLinearGradient(0, 0, 0, CH);
-      bg.addColorStop(0, '#060a1f'); bg.addColorStop(0.55, '#0c1538'); bg.addColorStop(1, '#0a1230');
-      g.fillStyle = bg; g.fillRect(0, 0, CW, CH);
-      for (const [x, y, k] of grain) {                // the glitter "body": tiny flakes of lighter navy
-        g.fillStyle = k < 0.5 ? 'rgba(70,96,170,.55)' : k < 0.85 ? 'rgba(28,40,90,.9)' : 'rgba(150,170,230,.45)';
-        g.fillRect(x, y, 2, 2);
-      }
-      e.fillStyle = '#000'; e.fillRect(0, 0, CW / 2, CH / 2);
-      for (const [x, y, r, gold, k] of sparks) {
-        const c = gold ? (k < 0.5 ? '#ffd877' : '#f2b94a') : (k < 0.5 ? '#f4f7ff' : '#c9d3ea');
-        g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-        e.fillStyle = c; e.globalAlpha = 0.35 + k * 0.65; e.beginPath(); e.arc(x / 2, y / 2, Math.max(0.6, r / 2), 0, 7); e.fill();
-      }
-      e.globalAlpha = 1;
-      for (const [x, y, r, gold] of specks) {
-        const c = gold ? '#ffe29a' : '#ffffff';
-        g.save(); g.shadowColor = c; g.shadowBlur = r; g.fillStyle = c; starPath(g, x, y, r); g.fill(); g.restore();
-        e.fillStyle = c; starPath(e, x / 2, y / 2, r / 2); e.fill();
-      }
-      // golden script. The cone is narrower near the top, so each line is stretched sideways by
-      // (canvas px per unit across) / (canvas px per unit up) at its own height to keep the letters round.
-      const font = s => `${s}px "Great Vibes", "Segoe Script", "Brush Script MT", cursive`;
-      const rows = lines.length > 1 ? [[lines[0], 548], [lines[1], 708]] : [[lines[0], 640]];
-      for (const [txt, y] of rows) {
-        if (!txt) continue;
-        const v = 1 - y / CH, r = BR * (1 - v) + TR * v, circ = 2 * Math.PI * r;
-        const sx = (CW / circ) / (CH / H);
-        const maxW = (CW * 0.3) / sx;                 // stays within about +-55 deg of the front
-        let size = 150;
-        g.font = font(size);
-        while (g.measureText(txt).width > maxW && size > 40) { size -= 6; g.font = font(size); }
-        const tw = g.measureText(txt).width;
-        const paint = (ctx, s, glow) => {
-          ctx.save(); ctx.translate(CW / 2 * s, y * s); ctx.scale(sx, 1);
-          ctx.font = font(size * s); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          const gr = ctx.createLinearGradient(0, -size * 0.5 * s, 0, size * 0.5 * s);
-          gr.addColorStop(0, '#fff4c4'); gr.addColorStop(0.45, '#f1c55a'); gr.addColorStop(1, '#b07a1e');
-          if (!glow) { ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(25,14,2,.75)'; ctx.strokeText(txt, 0, 0); ctx.shadowColor = 'rgba(255,205,90,.65)'; ctx.shadowBlur = 14; }
-          ctx.fillStyle = gr; ctx.fillText(txt, 0, 0);
-          // swirls on both sides of the line
-          ctx.strokeStyle = gr; ctx.lineWidth = (glow ? 3 : 5) * s; ctx.lineCap = 'round';
-          for (const d of [-1, 1]) {
-            const x0 = d * (tw / 2 + 14) * s;
-            ctx.beginPath(); ctx.moveTo(x0, 8 * s);
-            ctx.bezierCurveTo(x0 + d * 40 * s, 30 * s, x0 + d * 70 * s, -10 * s, x0 + d * 48 * s, -26 * s);
-            ctx.bezierCurveTo(x0 + d * 30 * s, -38 * s, x0 + d * 18 * s, -14 * s, x0 + d * 34 * s, -8 * s);
-            ctx.stroke();
-          }
-          ctx.restore();
-        };
-        paint(g, 1, false);
-        paint(e, 0.5, true);
-      }
-      coneTex.needsUpdate = true; glowTex.needsUpdate = true;
-    };
-    const coneTex = new THREE.CanvasTexture(coneC); coneTex.anisotropy = 8;
-    const glowTex = new THREE.CanvasTexture(glowC); glowTex.anisotropy = 4;
-    drawHat();
-    // the script font arrives late (its stylesheet loads async): keep asking for a while, redraw once it's in
-    const waitFont = n => document.fonts.load('80px "Great Vibes"').then(f => { if (f.length) drawHat(); else if (n < 30) setTimeout(() => waitFont(n + 1), 500); }, () => {});
-    if (document.fonts && document.fonts.load) waitFont(0);
-    const coneMat = new THREE.MeshStandardMaterial({
-      map: coneTex, emissive: 0xffffff, emissiveMap: glowTex, emissiveIntensity: 0.55, roughness: 0.3, metalness: 0.2,
-    });
-    hatGlowMat = coneMat;
-    const coneGeo = new THREE.CylinderGeometry(TR, BR, H, 40, 4, true, Math.PI, Math.PI * 2);
-    coneGeo.translate(0, H / 2, 0);
-    const cone = new THREE.Mesh(coneGeo, coneMat);
-    cone.castShadow = true;
-    hat.add(cone);
-
-    // --- shimmering gold glitter band at the bottom edge ---
-    const bandC = document.createElement('canvas'); bandC.width = 512; bandC.height = 64;
-    {
-      const g = bandC.getContext('2d');
-      const gr = g.createLinearGradient(0, 0, 0, 64);
-      gr.addColorStop(0, '#f8dc8a'); gr.addColorStop(0.5, '#d6a23e'); gr.addColorStop(1, '#a87522');
-      g.fillStyle = gr; g.fillRect(0, 0, 512, 64);
-      for (let i = 0; i < 1400; i++) {
-        const k = Math.random();
-        g.fillStyle = k < 0.3 ? '#fff6d2' : k < 0.6 ? '#ffe08a' : k < 0.85 ? '#b8862c' : '#8a5e18';
-        g.fillRect(Math.random() * 512, Math.random() * 64, rand(1, 2.6), rand(1, 2.6));
-      }
-    }
-    const bandTex = new THREE.CanvasTexture(bandC); bandTex.wrapS = THREE.RepeatWrapping; bandTex.repeat.set(3, 1);
-    const bandMat = new THREE.MeshStandardMaterial({ map: bandTex, emissive: 0xffffff, emissiveMap: bandTex, emissiveIntensity: 0.28, roughness: 0.32, metalness: 0.45 });
-    const BAND_LO = 0.1, BAND_HI = 0.24, rAt = h => BR + (TR - BR) * (h / H);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(rAt(BAND_HI) + 0.02, rAt(BAND_LO) + 0.022, BAND_HI - BAND_LO, 40, 1, true), bandMat);
-    band.position.y = (BAND_LO + BAND_HI) / 2;
-    hat.add(band);
-    for (const [h, rr] of [[BAND_LO, 0.022], [BAND_HI, 0.02]]) {        // rolled gold edges
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(rAt(h) + rr, 0.016, 6, 40), bandMat);
-      ring.rotation.x = Math.PI / 2; ring.position.y = h;
-      hat.add(ring);
-    }
-
-    // --- thick fluffy cream boa around the brim: round puffs + feathery tufts, merged ---
-    const boaMat = new THREE.MeshStandardMaterial({ color: 0xf8f0dc, roughness: 1, bumpMap: fuzz, bumpScale: 0.3 });
-    const boaParts = [], q = new THREE.Quaternion(), eu = new THREE.Euler();
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2 + rand(-0.05, 0.05), s = rand(0.13, 0.17), r = BR + 0.06;
-      boaParts.push([sphereLo, mtx(Math.cos(a) * r, 0.05 + rand(-0.025, 0.025), Math.sin(a) * r, s, s * 0.85, s)]);
-    }
-    for (let i = 0; i < 16; i++) {                 // inner row fills the gap against the cone
-      const a = (i / 16) * Math.PI * 2 + 0.2, s = rand(0.1, 0.12), r = BR - 0.02;
-      boaParts.push([sphereLo, mtx(Math.cos(a) * r, 0.1, Math.sin(a) * r, s, s * 0.8, s)]);
-    }
-    for (let i = 0; i < 30; i++) {                 // tufts: long soft wisps that point out and droop a little
-      const a = (i / 30) * Math.PI * 2 + rand(-0.1, 0.1), r = BR + 0.12;
-      eu.set(rand(-0.35, 0.15), -a + Math.PI / 2, rand(-0.3, 0.3), 'YXZ'); q.setFromEuler(eu);
-      boaParts.push([sphereLo, mtx(Math.cos(a) * r, 0.03 + rand(-0.04, 0.04), Math.sin(a) * r, 0.065, 0.06, rand(0.15, 0.2), q)]);
-    }
-    const boa = new THREE.Mesh(merge(boaParts), boaMat);
-    boa.castShadow = true;
-    hat.add(boa);
-
-    // --- plume at the tip: fanning cream / champagne / blush feathers curling to the side ---
-    const featherC = document.createElement('canvas'); featherC.width = 128; featherC.height = 512;
-    {
-      const g = featherC.getContext('2d');
-      g.lineCap = 'round';
-      g.fillStyle = 'rgba(255,255,255,.9)';
-      g.beginPath(); g.moveTo(64, 500);
-      for (let y = 500; y >= 10; y -= 10) { const t = 1 - (y - 10) / 490; g.lineTo(64 - Math.sin(Math.PI * Math.pow(t, 0.75)) * 40, y); }
-      for (let y = 10; y <= 500; y += 10) { const t = 1 - (y - 10) / 490; g.lineTo(64 + Math.sin(Math.PI * Math.pow(t, 0.75)) * 40, y); }
-      g.fill();
-      for (let y = 470; y > 14; y -= 3) {              // barbs out of the spine, slanting towards the tip
-        const t = 1 - (y - 14) / 456;                   // 0 base -> 1 tip
-        const w = Math.sin(Math.PI * Math.pow(t, 0.75)) * 58 * (0.8 + Math.random() * 0.3) + 4;
-        for (const d of [-1, 1]) {
-          g.strokeStyle = `rgba(255,255,255,${0.55 + Math.random() * 0.45})`;
-          g.lineWidth = rand(2, 3.4);
-          g.beginPath(); g.moveTo(64, y);
-          g.quadraticCurveTo(64 + d * w * 0.5, y - 10, 64 + d * w, y - 22 - Math.random() * 10);
-          g.stroke();
-        }
-      }
-      for (let i = 0; i < 60; i++) {                   // downy fluff at the base
-        g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5;
-        const y = rand(430, 505), d = rand(-1, 1);
-        g.beginPath(); g.moveTo(64, y); g.lineTo(64 + d * rand(15, 40), y - rand(5, 30)); g.stroke();
-      }
-      g.strokeStyle = 'rgba(232,220,196,1)'; g.lineWidth = 4;     // the quill
-      g.beginPath(); g.moveTo(64, 508); g.quadraticCurveTo(62, 260, 64, 12); g.stroke();
-    }
-    const featherTex = new THREE.CanvasTexture(featherC);
-    const featherMat = c => new THREE.MeshStandardMaterial({ color: c, map: featherTex, alphaTest: 0.32, side: THREE.DoubleSide, roughness: 0.9, emissive: c, emissiveIntensity: 0.1 });
-    const FM = { cream: featherMat(0xfff1d6), champ: featherMat(0xeac27c), blush: featherMat(0xf29aa6) };
-    const featherGeo = (L, W, curl) => sheet(8, 2, (s, w, o) => o.set(w * W * 0.5 + curl * s * s * L, s * L * 0.92, w * w * 0.035 - s * s * 0.04));
-    hatPlume.position.set(0, H - 0.02, 0);
-    hatPlume.rotation.z = HAT_PLUME_Z;
-    hat.add(hatPlume);
-    // [lean (rad, + = to the koala's right / screen left), forward tilt, length, width, curl, colour]
-    const FEATHERS = [
-      [0.3, -0.35, 0.46, 0.26, 0.4, 'champ'], [0.0, -0.3, 0.6, 0.3, 0.5, 'cream'], [-0.38, -0.38, 0.64, 0.3, 0.6, 'blush'],
-      [-0.78, -0.25, 0.6, 0.28, 0.55, 'champ'], [-1.12, -0.3, 0.5, 0.26, 0.45, 'cream'],
-      [0.15, 0.22, 0.5, 0.27, 0.45, 'blush'], [-0.2, 0.28, 0.62, 0.3, 0.55, 'champ'], [-0.58, 0.3, 0.58, 0.29, 0.58, 'cream'],
-      [-0.95, 0.18, 0.48, 0.26, 0.5, 'blush'],
-    ];
-    for (const [lean, tilt, L, W, curl, c] of FEATHERS) {
-      const f = new THREE.Mesh(featherGeo(L, W, curl), FM[c]);
-      f.rotation.set(tilt, rand(-0.25, 0.25), lean, 'XZY');
-      f.position.y = -0.04;
-      hatPlume.add(f);
-    }
-
-    // --- sparkling gold star brooch with a pearl gem, pinned at the base of the plume ---
-    const star = new THREE.Shape();
-    for (let k = 0; k < 10; k++) {
-      const a = Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? 0.05 : 0.115;
-      k ? star.lineTo(Math.cos(a) * r, Math.sin(a) * r) : star.moveTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    const starGeo = new THREE.ExtrudeGeometry(star, { depth: 0.025, bevelEnabled: true, bevelThickness: 0.014, bevelSize: 0.012, bevelSegments: 1, curveSegments: 1 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf3c04a, roughness: 0.25, metalness: 0.75, emissive: 0x7a5410, emissiveIntensity: 0.55 });
-    const brooch = new THREE.Group();
-    brooch.position.set(0, H - 0.06, TR + 0.055);
-    brooch.rotation.set(-0.12, 0, 0.18);
-    hat.add(brooch);
-    brooch.add(new THREE.Mesh(starGeo, goldMat));
-    for (let k = 0; k < 5; k++) {                   // tiny gold beads between the points: a star-flower
-      const a = Math.PI / 2 + (k + 0.5) * Math.PI * 2 / 5;
-      blob(goldMat, 0.022, 0.022, 0.022, Math.cos(a) * 0.075, Math.sin(a) * 0.075, 0.035, brooch, sphereLo);
-    }
-    const pearl = blob(new THREE.MeshStandardMaterial({ color: 0xfffaf0, roughness: 0.18, metalness: 0.05, emissive: 0x3a3630, emissiveIntensity: 0.6 }),
-      0.04, 0.04, 0.03, 0, 0, 0.055, brooch, sphereMid);
-    pearl.castShadow = false;
-
-    // --- chin strap: thin cream ribbon from inside the brim, behind the ears and blush, under the chin ---
-    hat.updateMatrix();
-    const shell = (v, off) => {                     // project onto the head ellipsoid, then lift off the fur
-      v.multiplyScalar(1 / Math.sqrt((v.x / HA) ** 2 + (v.y / HB) ** 2 + (v.z / HC) ** 2));
-      const n = new V3(v.x / HA ** 2, v.y / HB ** 2, v.z / HC ** 2).normalize();
-      v.addScaledVector(n, off);
-      return n;
-    };
-    const route = [];
-    for (const sx of [-1, 1]) {
-      const side = [
-        new V3(sx * (BR - 0.08), 0.03, -0.1).applyMatrix4(hat.matrix),   // inside the brim, under the boa
-        new V3(sx * 0.78, 0.66, -0.46),             // behind the ear
-        new V3(sx * 1.14, 0.1, -0.3),
-        new V3(sx * 1.0, -0.4, 0.44),              // down the side of the cheek, just outside the blush
-        new V3(sx * 0.58, -0.76, 0.5),             // under the muzzle, clear of it
-      ];
-      if (sx < 0) route.push(...side); else route.push(...side.reverse());
-      if (sx < 0) route.push(new V3(0, -0.88, 0.47));  // snug under the chin
-    }
-    const curve = new THREE.CatmullRomCurve3(route.map(p => { shell(p, 0.03); return p; }), false, 'centripetal');
-    const SEG = 110, RW = 0.045, sp = [], sn = [], si = [];
-    const pts = curve.getSpacedPoints(SEG), nrm = pts.map(p => shell(p, 0.032));
-    for (let i = 0; i <= SEG; i++) {
-      const tng = pts[Math.min(SEG, i + 1)].clone().sub(pts[Math.max(0, i - 1)]).normalize();
-      const sd = new V3().crossVectors(tng, nrm[i]).normalize();
-      const n = nrm[i];
-      for (const k of [-1, 1]) { sp.push(pts[i].x + sd.x * RW * k, pts[i].y + sd.y * RW * k, pts[i].z + sd.z * RW * k); sn.push(n.x, n.y, n.z); }
-      if (i < SEG) { const a = i * 2; si.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    }
-    const strapGeo = new THREE.BufferGeometry();
-    strapGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
-    strapGeo.setAttribute('normal', new THREE.Float32BufferAttribute(sn, 3));
-    strapGeo.setIndex(si);
-    const strap = new THREE.Mesh(strapGeo, new THREE.MeshStandardMaterial({ color: 0xf4ecdc, roughness: 0.55, side: THREE.DoubleSide }));
-    head.add(strap);
-  }
-  // secondary motion for the plume: a damped spring pushed by the breeze and by how the head moves
-  // (it dips as the koala launches, flicks up on the way down, trails behind when it walks)
-  const hatSpring = { z: 0, vz: 0, x: 0, vx: 0, prev: null };
-  const hatPos = new THREE.Vector3(), hatVel = new THREE.Vector3(), hatQ = new THREE.Quaternion();
-  function updateHat(dt, t) {
-    if (hatGlowMat) hatGlowMat.emissiveIntensity = 0.5 + Math.sin(t * 2.3) * 0.07 + Math.sin(t * 5.1) * 0.03;
-    if (reduceMotion || !(dt > 0)) return;
-    hat.getWorldPosition(hatPos);
-    if (hatSpring.prev) hatVel.copy(hatPos).sub(hatSpring.prev).divideScalar(dt).clampLength(0, 10);
-    else { hatSpring.prev = new THREE.Vector3(); hatVel.set(0, 0, 0); }
-    hatSpring.prev.copy(hatPos);
-    hat.getWorldQuaternion(hatQ);
-    hatVel.applyQuaternion(hatQ.invert());          // into the hat's own frame
-    const s = windAt(hatPos.x, t - 0.1);
-    const fl = Math.sin(t * 2.2) * 0.6 + Math.sin(t * 3.7 + 1.3) * 0.4;
-    const clamp = THREE.MathUtils.clamp;
-    const tz = clamp(-hatVel.y * 0.07 + hatVel.x * 0.05, -0.5, 0.5) - wind.dir.x * s * 0.14 - fl * 0.05 * (0.35 + s);
-    const tx = clamp(-hatVel.z * 0.05, -0.35, 0.35) + Math.sin(t * 1.7 + 0.6) * 0.03 * (0.35 + s);
-    const K = 70, C = 7;
-    for (let k = 0, h = Math.min(dt, 0.05) / 2; k < 2; k++) {
-      hatSpring.vz += (K * (tz - hatSpring.z) - C * hatSpring.vz) * h; hatSpring.z += hatSpring.vz * h;
-      hatSpring.vx += (K * (tx - hatSpring.x) - C * hatSpring.vx) * h; hatSpring.x += hatSpring.vx * h;
-    }
-    hatPlume.rotation.z = HAT_PLUME_Z + hatSpring.z;
-    hatPlume.rotation.x = hatSpring.x;
-  }
-
-  /* ---------- New Year's rocket held in the koala's left paw (the paw on the right of the screen, `armR`) ----------
-     A chunky cardboard rocket: diagonal crimson / navy / gold wrap with little stars, an overhanging red nose cone,
-     a wooden stick and a lit fuse that fizzes golden sparks. The koala holds it by the stick just under the body;
-     it leans out ~18° so the nose sits beside the ear, clear of the face, hat and sweater. It lives in the arm's
-     group, so it follows every arm move; while the koala carries the heart box it tucks the rocket away (scale).
-     notes.js `heldRocket.enabled: false` takes it out. */
-  const ROCKET = Object.assign({ enabled: true }, N.heldRocket || {});
-  const RK = {
-    GRIP: new THREE.Vector3(0.55, -0.86, -0.12),  // in armR: the stick runs through the outer side of the right paw (0.35, -0.9, -0.25),
-                                                  // so it passes outside the thigh below (measured: nearer the middle it goes into the leg)
-    TILT_OUT: -0.32, TILT_FWD: 0.2,                // rad: top leans out (+x) ~18°, and a little toward the camera
-    R: 0.2, BODY_Y0: 0.2, BODY_Y1: 2.0,           // body radius and span along the rocket (0 = the grip)
-    CONE_R: 0.265, CONE_H: 0.58,
-    STICK_DOWN: 1.15, STICK_UP: 0.75, STICK_R: 0.036,
-    STAND_ARM_OUT: 0.45,  // rad: standing / walking, the arm holds the rocket out to the side (else the stick goes into the legs)
-  };
-  RK.AXIS_X = RK.R + RK.STICK_R * 0.55;           // the body's axis sits beside the stick (the stick runs up its side)
-  const rocket = new THREE.Group();
-  const rocketSparkAt = new THREE.Vector3();      // fuse tip, rocket space
-  let rocketLight = null;
-  if (ROCKET.enabled) {
-    rocket.position.copy(RK.GRIP);
-    rocket.rotation.set(RK.TILT_FWD, 0, RK.TILT_OUT);
-    armR.add(rocket);
-    // the wrap: diagonal bands (they meet up seamlessly round the tube), stars on the red and navy ones
-    const wrapTex = (() => {
-      const W = 1024, Hh = Math.round(W * (RK.BODY_Y1 - RK.BODY_Y0) / (2 * Math.PI * RK.R)), c = document.createElement('canvas');   // true aspect: round stars, 45° bands
-      c.width = W; c.height = Hh;
-      const g = c.getContext('2d');
-      const BANDS = [['#9e1428', '#c22a3c'], ['#d9a93c', '#ffe9a0'], ['#141c46', '#22306a'], ['#d9a93c', '#ffe9a0']];
-      const WIDE = [150, 46, 150, 46], P = WIDE.reduce((a, b) => a + b, 0);   // one repeat, in px along the diagonal
-      // 45° stripes: x + y = const; W is a whole number of repeats, so the seam matches
-      const reps = Math.round((W) / P), scale = W / (reps * P);
-      const stars = [];
-      for (let o = -Hh; o < W + Hh; o += P * scale) {
-        let s = o;
-        WIDE.forEach((w0, bi) => {
-          const w = w0 * scale, [c0, c1] = BANDS[bi];
-          const gr = g.createLinearGradient(s, 0, s + w, 0);
-          gr.addColorStop(0, c0); gr.addColorStop(0.5, c1); gr.addColorStop(1, c0);
-          g.fillStyle = gr;
-          g.beginPath(); g.moveTo(s, 0); g.lineTo(s + w, 0); g.lineTo(s + w - Hh, Hh); g.lineTo(s - Hh, Hh); g.closePath(); g.fill();
-          if (bi === 0 || bi === 2) stars.push([s, w, bi]);
-          s += w;
-        });
-      }
-      // stars and sparkles along the red / navy bands
-      const star = (x, y, r, col) => {
-        g.fillStyle = col; g.beginPath();
-        for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i & 1 ? r * 0.42 : r; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
-        g.closePath(); g.fill();
-      };
-      const twinkle = (x, y, r, col) => {
-        g.fillStyle = col; g.beginPath();
-        g.moveTo(x, y - r); g.quadraticCurveTo(x, y, x + r, y); g.quadraticCurveTo(x, y, x, y + r);
-        g.quadraticCurveTo(x, y, x - r, y); g.quadraticCurveTo(x, y, x, y - r); g.fill();
-      };
-      let seed = 7;
-      const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-      for (const [s, w] of stars) {
-        for (let k = 0; k < 9; k++) {
-          const along = (k + 0.2 + rnd() * 0.6) / 9 * Hh, across = s + w * (0.2 + rnd() * 0.6);
-          const x = across - along, y = along;
-          for (const dx of [-W, 0, W]) {
-            const xx = x + dx;
-            if (xx < -30 || xx > W + 30) continue;
-            if (rnd() < 0.55) star(xx, y, 9 + rnd() * 7, rnd() < 0.6 ? '#ffd76a' : '#e8edf6');
-            else twinkle(xx, y, 8 + rnd() * 6, rnd() < 0.5 ? '#fff2c0' : '#dfe6f2');
-          }
-        }
-      }
-      const t = new THREE.CanvasTexture(c);
-      t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8;
-      return t;
-    })();
-    const coneTex = (() => {
-      const c = document.createElement('canvas'); c.width = 512; c.height = 256;
-      const g = c.getContext('2d');
-      const gr = g.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#d8344a'); gr.addColorStop(1, '#8e1022');
-      g.fillStyle = gr; g.fillRect(0, 0, 512, 256);
-      g.fillStyle = '#ffd36a';
-      let seed = 3;
-      const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-      for (let row = 0; row < 3; row++) for (let i = 0; i < 6 - row; i++) {
-        const x = (i + (row % 2) * 0.5 + rnd() * 0.2) / (6 - row) * 512, y = 200 - row * 62, r = 13 - row * 2.5;
-        g.beginPath();
-        for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr = k & 1 ? r * 0.42 : r; g[k ? 'lineTo' : 'moveTo'](x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
-        g.closePath(); g.fill();
-      }
-      const t = new THREE.CanvasTexture(c); t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4;
-      return t;
-    })();
-    const wrapMat = new THREE.MeshStandardMaterial({ map: wrapTex, roughness: 0.32, metalness: 0.35, emissive: 0x2a1a08, emissiveIntensity: 0.25 });
-    const cardMat = new THREE.MeshStandardMaterial({ color: 0x8a6a48, roughness: 0.95 });
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe2b24a, roughness: 0.28, metalness: 0.85, emissive: 0x4a3208, emissiveIntensity: 0.35 });
-    const coneMat = new THREE.MeshStandardMaterial({ map: coneTex, roughness: 0.26, metalness: 0.55, emissive: 0x3a0610, emissiveIntensity: 0.3 });
-    const woodMat = new THREE.MeshStandardMaterial({ color: 0xe2c08c, roughness: 0.75 });   // light, so it shows against the bark
-    const fuseMat = new THREE.MeshStandardMaterial({ color: 0x4a3b30, roughness: 1 });
-    const L = RK.BODY_Y1 - RK.BODY_Y0, ax = RK.AXIS_X;
-    const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; rocket.add(m); return m; };
-    add(new THREE.CylinderGeometry(RK.R, RK.R, L, 40, 1, false), [wrapMat, cardMat, cardMat], ax, RK.BODY_Y0 + L / 2, 0);
-    for (const y of [RK.BODY_Y0 + 0.03, RK.BODY_Y1 - 0.03]) add(new THREE.TorusGeometry(RK.R + 0.004, 0.018, 8, 40), goldMat, ax, y, 0).rotation.x = Math.PI / 2;
-    // nose: a wider cone with a gold rim, overhanging the tube
-    add(new THREE.CylinderGeometry(RK.CONE_R, RK.CONE_R, 0.05, 40), goldMat, ax, RK.BODY_Y1 + 0.025, 0);
-    add(new THREE.ConeGeometry(RK.CONE_R, RK.CONE_H, 40, 1, false), coneMat, ax, RK.BODY_Y1 + 0.05 + RK.CONE_H / 2, 0);
-    add(new THREE.SphereGeometry(0.035, 12, 8), goldMat, ax, RK.BODY_Y1 + 0.05 + RK.CONE_H, 0);
-    // stick: tapered dowel up the body's side, tied on with two twine wraps
-    const SL = RK.STICK_DOWN + RK.STICK_UP;
-    add(new THREE.CylinderGeometry(RK.STICK_R * 0.92, RK.STICK_R * 0.72, SL, 12), woodMat, 0, (RK.STICK_UP - RK.STICK_DOWN) / 2, 0);
-    for (const y of [RK.BODY_Y0 + 0.12, RK.STICK_UP - 0.1]) add(new THREE.CylinderGeometry(RK.STICK_R + 0.012, RK.STICK_R + 0.012, 0.05, 12), fuseMat, 0, y, 0);
-    // fuse: from the middle of the bottom, curling down and out beside the stick
-    const fusePts = [[ax, RK.BODY_Y0 + 0.01, 0], [ax + 0.01, RK.BODY_Y0 - 0.07, 0.02], [ax + 0.06, RK.BODY_Y0 - 0.15, 0.06], [ax + 0.13, RK.BODY_Y0 - 0.2, 0.1], [ax + 0.19, RK.BODY_Y0 - 0.21, 0.13]]
-      .map(p => new THREE.Vector3(...p));
-    add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(fusePts), 24, 0.013, 6, false), fuseMat, 0, 0, 0);
-    rocketSparkAt.copy(fusePts[fusePts.length - 1]);
-    add(new THREE.SphereGeometry(0.025, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffd27a }), rocketSparkAt.x, rocketSparkAt.y, rocketSparkAt.z);   // the glowing ember
-    // warm flicker on the paw, the sweater cuff and the stick (short range, so nothing else is lit)
-    rocketLight = new THREE.PointLight(0xffa640, 0.6, 2.4, 2);
-    rocketLight.position.copy(rocketSparkAt);
-    rocket.add(rocketLight);
-  }
-  // fuse sparks: a small pool of additive points in world space (they keep flying when the paw moves)
-  const RocketSparks = (() => {
-    const NS = ROCKET.enabled ? 220 : 0;
-    if (!NS) return { update() {} };
-    const P = new Float32Array(NS * 3), V = new Float32Array(NS * 3), Cc = new Float32Array(NS * 3), A = new Float32Array(NS), S = new Float32Array(NS);
-    const age = new Float32Array(NS), max = new Float32Array(NS);
-    let next = 0, acc = 0;
-    const geo = new THREE.BufferGeometry();
-    const at = (a, n) => new THREE.BufferAttribute(a, n).setUsage(THREE.DynamicDrawUsage);
-    const aP = at(P, 3), aC = at(Cc, 3), aA = at(A, 1), aS = at(S, 1);
-    geo.setAttribute('position', aP); geo.setAttribute('aCol', aC); geo.setAttribute('aAlpha', aA); geo.setAttribute('aSize', aS);
-    const mat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uPx: { value: 400 } },
-      vertexShader: `
-        attribute vec3 aCol; attribute float aSize, aAlpha; uniform float uPx; varying vec3 vC; varying float vA;
-        void main() {
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * mv;
-          vC = aCol; vA = aAlpha;
-          gl_PointSize = aAlpha > 0.003 ? clamp(aSize * uPx / -mv.z, 1.5, 24.0) : 0.0;
-        }`,
-      fragmentShader: `
-        varying vec3 vC; varying float vA;
-        void main() {
-          vec2 p = gl_PointCoord * 2.0 - 1.0; float r = dot(p, p);
-          if (r > 1.0) discard;
-          float core = exp(-r * 6.0);
-          gl_FragColor = vec4(mix(vC, vec3(1.0), core * 0.6), vA * min(1.0, core + (1.0 - r) * 0.3));
-        }`,
-    });
-    const pts = new THREE.Points(geo, mat);
-    pts.frustumCulled = false;
-    scene.add(pts);
-    const tip = new THREE.Vector3(), dir = new THREE.Vector3();
-    const GOLD = [1, 0.78, 0.32], WHITE = [1, 0.96, 0.85];
-    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    function emit(n) {
-      rocket.updateWorldMatrix(true, false);
-      tip.copy(rocketSparkAt).applyMatrix4(rocket.matrixWorld);
-      const ws = rocket.getWorldScale(dir).x;
-      for (let k = 0; k < n; k++) {
-        const i = next; next = (next + 1) % NS;
-        const j = i * 3;
-        P[j] = tip.x; P[j + 1] = tip.y; P[j + 2] = tip.z;
-        dir.set(rand(-1, 1), rand(-0.6, 1), rand(-1, 1)).normalize().multiplyScalar(rand(0.6, 1.9) * ws);
-        V[j] = dir.x; V[j + 1] = dir.y; V[j + 2] = dir.z;
-        const c = Math.random() < 0.6 ? GOLD : WHITE;
-        Cc[j] = c[0]; Cc[j + 1] = c[1]; Cc[j + 2] = c[2];
-        age[i] = 0; max[i] = rand(0.18, 0.5); S[i] = rand(0.03, 0.055) * ws;
-      }
-    }
-    function update(dt, t) {
-      const on = rocket.visible && rocket.scale.x > 0.3 && !reduceMotion;
-      if (on) {
-        // fizz in quick, uneven bursts
-        acc += dt * (55 + 70 * Math.max(0, Math.sin(t * 9.3) * Math.sin(t * 4.1 + 1)));
-        if (Math.random() < dt * 3) acc += 6;
-        const n = acc | 0; acc -= n;
-        if (n) emit(Math.min(n, 30));
-      }
-      mat.uniforms.uPx.value = renderer.domElement.height / (2 * tanV);
-      for (let i = 0; i < NS; i++) {
-        if (age[i] >= max[i]) { A[i] = 0; continue; }
-        const j = i * 3;
-        age[i] += dt;
-        const k = age[i] / max[i], dr = Math.exp(-2.2 * dt);
-        V[j] *= dr; V[j + 1] = V[j + 1] * dr - 3.2 * dt; V[j + 2] *= dr;
-        P[j] += V[j] * dt; P[j + 1] += V[j + 1] * dt; P[j + 2] += V[j + 2] * dt;
-        const fl = 0.6 + 0.4 * Math.sin(t * 47 + i * 1.7);
-        A[i] = k >= 1 ? 0 : (1 - k) * (1 - k) * fl;
-      }
-      aP.needsUpdate = aC.needsUpdate = aA.needsUpdate = aS.needsUpdate = true;
-      if (rocketLight) rocketLight.intensity = on ? 0.5 + 0.18 * Math.sin(t * 23) * Math.sin(t * 13.7 + 0.4) + Math.random() * 0.12 : (reduceMotion ? 0.5 : 0) * rocket.scale.x;
-    }
-    return { update };
-  })();
-  // per frame: tuck it away while the heart box is carried, then fizz
-  function updateRocket(dt, t, hold) {
-    if (!ROCKET.enabled) return;
-    const s = 1 - Math.min(1, hold * 1.6);
-    rocket.scale.setScalar(Math.max(0.001, s * s * (3 - 2 * s)));
-    rocket.visible = s > 0.001;
-    RocketSparks.update(dt, t);
+    const FRONT = 0.25;                                  // u of the front (phi = pi/2)
+    button(FRONT + 0.076, 0.3, 0.078, 0xcf7a4e, 0.002);   // small light-terracotta, tucked behind
+    button(FRONT + 0.05, 0.36, 0.13, 0x6b3a1f, 0.034);  // big dark-brown, in front and overlapping it
   }
 
   // koala materials: squash targets
@@ -2676,6 +2321,12 @@
     PC.body.forEach(t => body.appendChild(el('p', '', t)));
     const links = document.getElementById('pcLinks');
     PC.links.forEach(l => {
+      if (l.secret) {                                   // the secret: a button that looks like the other links (see SecretEgg)
+        const b = el('button', 'pc-link pc-secret', l.label); b.type = 'button';
+        b.addEventListener('click', e => { e.stopPropagation(); SecretEgg.open(); });
+        links.appendChild(b);
+        return;
+      }
       const a = el('a', 'pc-link', l.label); a.href = safeUrl(l.url);
       if (!/^mailto:/i.test(a.href)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
       a.appendChild(el('span', '', ' ↗'));
@@ -2733,6 +2384,87 @@
   });
   flipCard(false);
   }
+
+  /* ---------- secret: a link in the mailbox raises a black curtain, then a glowing voxel bouquet ----------
+     A postcard link with `secret: 'bouquet'` (notes.js) opens this. A pitch-black curtain rises from the bottom
+     (~1.3 s); once the screen is black a glowing "Click Me" fades in; clicking it loads bouquet.js (only now:
+     the bouquet is its own small three.js scene and canvas) and mounts it. × (top corner, fades in once the
+     bouquet is there) or Esc goes back: it fades out, frees the bouquet's GPU resources and removes it all.
+     While the black screen is up the meadow stops rendering (KOALA_PAUSED). */
+  const SecretEgg = (() => {
+    const CFG = Object.assign({ button: 'Click Me', letter: 'N', src: 'bouquet.js' }, N.secretBouquet || {});
+    let root = null, btn = null, state = 'idle', bouquet = null, loading = null;
+    const load = () => {
+      if (window.KoalaBouquet) return Promise.resolve();
+      if (!loading) loading = new Promise((res, rej) => {
+        const s = document.createElement('script');
+        s.src = CFG.src; s.async = true;
+        s.onload = res; s.onerror = () => { loading = null; s.remove(); rej(new Error('bouquet did not load')); };
+        document.head.appendChild(s);
+      });
+      return loading;
+    };
+    function open() {
+      if (state !== 'idle') return;
+      state = 'rising';
+      closePostcard();
+      root = el('div', 'egg'); root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'A secret');
+      const curtain = el('div', 'egg-curtain');
+      btn = el('button', 'egg-btn', CFG.button); btn.type = 'button';
+      const x = el('button', 'egg-close', '\u00d7'); x.type = 'button'; x.setAttribute('aria-label', 'Close and go back');
+      root.append(curtain, btn, x);
+      document.body.appendChild(root);
+      btn.addEventListener('click', reveal);
+      x.addEventListener('click', exit);
+      load().catch(() => {});                                        // fetch it while the curtain rises
+      void root.offsetWidth; root.classList.add('rising');
+      setTimeout(() => {
+        if (state !== 'rising') return;
+        state = 'black'; window.KOALA_PAUSED = true;
+        root.classList.add('black');
+        btn.focus({ preventScroll: true });
+      }, reduceMotion ? 60 : 1400);
+    }
+    function reveal() {
+      if (state !== 'black') return;
+      state = 'bloom';
+      root.classList.add('bloom');
+      load().then(() => {
+        if (state !== 'bloom') return;
+        bouquet = window.KoalaBouquet.mount(root, { reduceMotion, letter: CFG.letter });
+        requestAnimationFrame(() => root && root.classList.add('live'));
+        setTimeout(() => { if (root && state === 'bloom') { root.classList.add('closable'); root.querySelector('.egg-close').focus({ preventScroll: true }); } }, reduceMotion ? 400 : 4500);
+      }).catch(() => {
+        if (state !== 'bloom') return;
+        state = 'black'; root.classList.remove('bloom'); btn.textContent = 'Tap to try again';
+      });
+    }
+    function exit() {
+      if (state === 'idle' || state === 'leaving') return;
+      state = 'leaving';
+      window.KOALA_PAUSED = false;                                  // the meadow draws again underneath as this fades
+      const r = root;
+      r.classList.add('leaving');
+      setTimeout(() => {
+        if (bouquet) { bouquet.destroy(); bouquet = null; }
+        r.remove();
+        if (root === r) { root = null; btn = null; state = 'idle'; }
+        canvas.focus({ preventScroll: true });
+      }, 850);
+    }
+    document.addEventListener('keydown', e => {
+      if (!root || state === 'leaving') return;
+      if (e.key === 'Escape') { e.preventDefault(); exit(); }
+      if (e.key === 'Tab') {                                         // keep focus inside
+        const f = [...root.querySelectorAll('button')].filter(b => getComputedStyle(b).pointerEvents !== 'none');
+        if (!f.length) { e.preventDefault(); return; }
+        const i = f.indexOf(document.activeElement);
+        e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus();
+      }
+    }, true);
+    if (location.hash === '#bouquet') setTimeout(open, 1200);
+    return { open, exit, get bouquet() { return bouquet; } };
+  })();
 
   /* ---------- "you got a message" notification ---------- */
   const READ_KEY = 'koala-postcard-read';
@@ -3372,8 +3104,8 @@
 
   // greet once the scene is up: wave + a bubble that goes away GREET.seconds after the visitor arrived
   const GREET = Object.assign({ text: 'Hi! How are you today?', seconds: 15 }, N.greeting || {});
-  // ===== DEFAULT: WAVING START (active again: the koala sits and waves; the dance is commented out, see DEFAULT: DANCING) =====
-  setTimeout(() => startWave(2.6), 1600);
+  // ===== DEFAULT: WAVING START (commented out: the koala dances by default now, see DEFAULT: DANCING) =====
+  // setTimeout(() => startWave(2.6), 1600);
   // ===== DEFAULT: WAVING END =====
   if (GREET.text) setTimeout(() => {
     if (bubbleOn || !pcEl.hidden || zoomId) return;
@@ -3868,276 +3600,279 @@
     };
   })();
 
-  /* ---------- New Year's fireworks: 23:00-02:00 Jakarta time (Asia/Jakarta, WIB, UTC+7) ----------
-     Rockets rise with a sparkling, slightly curved trail and a glowing head, then burst at the top into a
-     chrysanthemum, a golden weeping willow, a glittering ring or (now and then) a heart. Most go up far behind
-     the meadow hills (the hills hide the launches); now and then a closer one pops beside the island, behind
-     the tree, out at the sides of the screen, so it never covers the koala's face or the page's buttons.
-     Every spark comes from one fixed pool drawn as a single additive Points cloud (no per-frame allocation).
-     Each big burst also flashes a soft glow in the sky and a coloured light over the hills, clouds and leaves.
-     Hours: notes.js `newYearFireworks` (from / to, wrapping past midnight). Preview at any hour with
-     ?time=newyear, KOALA_TIME.set('newyear'), or KOALA_TIME.fireworks(true / false / null = follow the clock).
-     Off for visitors who ask for reduced motion. */
-  const Fireworks = (() => {
-    const CFG = Object.assign({ enabled: true, from: 23, to: 2 }, N.newYearFireworks || {});
-    const POOL = 4500;                                     // sparks in the pool (trails + bursts)
-    const FAR_EVERY = [0.45, 1.3], NEAR_EVERY = [4.5, 9];  // seconds between launches
-    const COLS = [0xf7d58b, 0xf2f5ff, 0xff8fbf, 0xe8344f, 0x76a2ff, 0xc9a6ff].map(c => new THREE.Color(c));
-    //            champagne gold, silver-white, rose pink, ruby red, sapphire, lilac
-    const SILVER = COLS[1], ROSE = COLS[2], RUBY = COLS[3];
-    const WILLOW = new THREE.Color(0xffc25a), TRAIL = new THREE.Color(0xffe2a8);
-    const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+  // ===== NEW YEAR FIREWORKS START (commented out; to bring them back, remove one "// " from each line down to
+  //       NEW YEAR FIREWORKS END, and uncomment the Fireworks.update line in the loop) =====
+  // /* ---------- New Year's fireworks: 23:00-02:00 Jakarta time (Asia/Jakarta, WIB, UTC+7) ----------
+  //    Rockets rise with a sparkling, slightly curved trail and a glowing head, then burst at the top into a
+  //    chrysanthemum, a golden weeping willow, a glittering ring or (now and then) a heart. Most go up far behind
+  //    the meadow hills (the hills hide the launches); now and then a closer one pops beside the island, behind
+  //    the tree, out at the sides of the screen, so it never covers the koala's face or the page's buttons.
+  //    Every spark comes from one fixed pool drawn as a single additive Points cloud (no per-frame allocation).
+  //    Each big burst also flashes a soft glow in the sky and a coloured light over the hills, clouds and leaves.
+  //    Hours: notes.js `newYearFireworks` (from / to, wrapping past midnight). Preview at any hour with
+  //    ?time=newyear, KOALA_TIME.set('newyear'), or KOALA_TIME.fireworks(true / false / null = follow the clock).
+  //    Off for visitors who ask for reduced motion. */
+  // const Fireworks = (() => {
+  //   const CFG = Object.assign({ enabled: true, from: 23, to: 2 }, N.newYearFireworks || {});
+  //   const POOL = 4500;                                     // sparks in the pool (trails + bursts)
+  //   const FAR_EVERY = [0.45, 1.3], NEAR_EVERY = [4.5, 9];  // seconds between launches
+  //   const COLS = [0xf7d58b, 0xf2f5ff, 0xff8fbf, 0xe8344f, 0x76a2ff, 0xc9a6ff].map(c => new THREE.Color(c));
+  //   //            champagne gold, silver-white, rose pink, ruby red, sapphire, lilac
+  //   const SILVER = COLS[1], ROSE = COLS[2], RUBY = COLS[3];
+  //   const WILLOW = new THREE.Color(0xffc25a), TRAIL = new THREE.Color(0xffe2a8);
+  //   const tanV = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  //   const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
 
-    /* ----- spark pool (struct of arrays) ----- */
-    const P = new Float32Array(POOL * 3), C = new Float32Array(POOL * 3), S = new Float32Array(POOL), A = new Float32Array(POOL);
-    const V = new Float32Array(POOL * 3), BC = new Float32Array(POOL * 3);
-    const age = new Float32Array(POOL), maxAge = new Float32Array(POOL), drag = new Float32Array(POOL), grav = new Float32Array(POOL);
-    const size0 = new Float32Array(POOL), amp = new Float32Array(POOL), strobe = new Float32Array(POOL), ph = new Float32Array(POOL);
-    const trailEvery = new Float32Array(POOL), trailT = new Float32Array(POOL);
-    const alive = new Uint8Array(POOL);
-    const free = [];
-    for (let i = POOL - 1; i >= 0; i--) free.push(i);
-    // o: { life, drag, g, size, amp, strobe, trail } (sizes / gravity in world units)
-    function spark(x, y, z, vx, vy, vz, col, o) {
-      if (!free.length) return -1;
-      const i = free.pop(), j = i * 3;
-      P[j] = x; P[j + 1] = y; P[j + 2] = z; V[j] = vx; V[j + 1] = vy; V[j + 2] = vz;
-      BC[j] = col.r; BC[j + 1] = col.g; BC[j + 2] = col.b;
-      age[i] = 0; maxAge[i] = o.life; drag[i] = o.drag || 0; grav[i] = o.g || 0;
-      size0[i] = o.size; amp[i] = o.amp === undefined ? 1 : o.amp; strobe[i] = o.strobe || 0; ph[i] = Math.random() * 6.28;
-      trailEvery[i] = o.trail || 0; trailT[i] = Math.random() * (o.trail || 0);
-      alive[i] = 1;
-      return i;
-    }
+  //   /* ----- spark pool (struct of arrays) ----- */
+  //   const P = new Float32Array(POOL * 3), C = new Float32Array(POOL * 3), S = new Float32Array(POOL), A = new Float32Array(POOL);
+  //   const V = new Float32Array(POOL * 3), BC = new Float32Array(POOL * 3);
+  //   const age = new Float32Array(POOL), maxAge = new Float32Array(POOL), drag = new Float32Array(POOL), grav = new Float32Array(POOL);
+  //   const size0 = new Float32Array(POOL), amp = new Float32Array(POOL), strobe = new Float32Array(POOL), ph = new Float32Array(POOL);
+  //   const trailEvery = new Float32Array(POOL), trailT = new Float32Array(POOL);
+  //   const alive = new Uint8Array(POOL);
+  //   const free = [];
+  //   for (let i = POOL - 1; i >= 0; i--) free.push(i);
+  //   // o: { life, drag, g, size, amp, strobe, trail } (sizes / gravity in world units)
+  //   function spark(x, y, z, vx, vy, vz, col, o) {
+  //     if (!free.length) return -1;
+  //     const i = free.pop(), j = i * 3;
+  //     P[j] = x; P[j + 1] = y; P[j + 2] = z; V[j] = vx; V[j + 1] = vy; V[j + 2] = vz;
+  //     BC[j] = col.r; BC[j + 1] = col.g; BC[j + 2] = col.b;
+  //     age[i] = 0; maxAge[i] = o.life; drag[i] = o.drag || 0; grav[i] = o.g || 0;
+  //     size0[i] = o.size; amp[i] = o.amp === undefined ? 1 : o.amp; strobe[i] = o.strobe || 0; ph[i] = Math.random() * 6.28;
+  //     trailEvery[i] = o.trail || 0; trailT[i] = Math.random() * (o.trail || 0);
+  //     alive[i] = 1;
+  //     return i;
+  //   }
 
-    const geo = new THREE.BufferGeometry();
-    const attr = (arr, n) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
-    const aP = attr(P, 3), aC = attr(C, 3), aS = attr(S, 1), aA = attr(A, 1);
-    geo.setAttribute('position', aP); geo.setAttribute('aCol', aC); geo.setAttribute('aSize', aS); geo.setAttribute('aAlpha', aA);
-    const mat = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      uniforms: { uPx: { value: 400 } },
-      vertexShader: `
-        attribute vec3 aCol; attribute float aSize, aAlpha; uniform float uPx; varying vec3 vC; varying float vA;
-        void main() {
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * mv;
-          vC = aCol; vA = aAlpha;
-          gl_PointSize = aAlpha > 0.003 ? clamp(aSize * uPx / -mv.z, 1.5, 40.0) : 0.0;
-        }`,
-      fragmentShader: `
-        varying vec3 vC; varying float vA;
-        void main() {
-          vec2 p = gl_PointCoord * 2.0 - 1.0;
-          float r = dot(p, p);
-          if (r > 1.0) discard;
-          float core = exp(-r * 6.0), glow = (1.0 - r) * 0.45;
-          gl_FragColor = vec4(mix(vC, vec3(1.0), core * 0.55), vA * min(1.0, core + glow));
-        }`,
-    });
-    const points = new THREE.Points(geo, mat);
-    points.frustumCulled = false; points.visible = false;
-    scene.add(points);
+  //   const geo = new THREE.BufferGeometry();
+  //   const attr = (arr, n) => new THREE.BufferAttribute(arr, n).setUsage(THREE.DynamicDrawUsage);
+  //   const aP = attr(P, 3), aC = attr(C, 3), aS = attr(S, 1), aA = attr(A, 1);
+  //   geo.setAttribute('position', aP); geo.setAttribute('aCol', aC); geo.setAttribute('aSize', aS); geo.setAttribute('aAlpha', aA);
+  //   const mat = new THREE.ShaderMaterial({
+  //     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  //     uniforms: { uPx: { value: 400 } },
+  //     vertexShader: `
+  //       attribute vec3 aCol; attribute float aSize, aAlpha; uniform float uPx; varying vec3 vC; varying float vA;
+  //       void main() {
+  //         vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  //         gl_Position = projectionMatrix * mv;
+  //         vC = aCol; vA = aAlpha;
+  //         gl_PointSize = aAlpha > 0.003 ? clamp(aSize * uPx / -mv.z, 1.5, 40.0) : 0.0;
+  //       }`,
+  //     fragmentShader: `
+  //       varying vec3 vC; varying float vA;
+  //       void main() {
+  //         vec2 p = gl_PointCoord * 2.0 - 1.0;
+  //         float r = dot(p, p);
+  //         if (r > 1.0) discard;
+  //         float core = exp(-r * 6.0), glow = (1.0 - r) * 0.45;
+  //         gl_FragColor = vec4(mix(vC, vec3(1.0), core * 0.55), vA * min(1.0, core + glow));
+  //       }`,
+  //   });
+  //   const points = new THREE.Points(geo, mat);
+  //   points.frustumCulled = false; points.visible = false;
+  //   scene.add(points);
 
-    /* ----- sky glow sprites + coloured flash lights (added once, so no shader recompiles later) ----- */
-    const glowTex = (() => {
-      const s = 128, c = document.createElement('canvas');
-      c.width = c.height = s;
-      const g = c.getContext('2d'), r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-      r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.3, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = r; g.fillRect(0, 0, s, s);
-      return new THREE.CanvasTexture(c);
-    })();
-    const glows = [];
-    for (let i = 0; i < 6; i++) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
-      sp.visible = false; sp.userData.a = 0; sp.userData.peak = 0;
-      scene.add(sp); glows.push(sp);
-    }
-    const flashes = [];
-    for (let i = 0; i < 2; i++) { const l = new THREE.PointLight(0xffffff, 0, 0); scene.add(l); flashes.push(l); }
+  //   /* ----- sky glow sprites + coloured flash lights (added once, so no shader recompiles later) ----- */
+  //   const glowTex = (() => {
+  //     const s = 128, c = document.createElement('canvas');
+  //     c.width = c.height = s;
+  //     const g = c.getContext('2d'), r = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+  //     r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.3, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  //     g.fillStyle = r; g.fillRect(0, 0, s, s);
+  //     return new THREE.CanvasTexture(c);
+  //   })();
+  //   const glows = [];
+  //   for (let i = 0; i < 6; i++) {
+  //     const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  //     sp.visible = false; sp.userData.a = 0; sp.userData.peak = 0;
+  //     scene.add(sp); glows.push(sp);
+  //   }
+  //   const flashes = [];
+  //   for (let i = 0; i < 2; i++) { const l = new THREE.PointLight(0xffffff, 0, 0); scene.add(l); flashes.push(l); }
 
-    /* ----- rockets ----- */
-    const rockets = [];
-    const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vM = new THREE.Vector3(), camR = new THREE.Vector3(), camU = new THREE.Vector3(), camF = new THREE.Vector3();
-    // a world point at screen position (ndc x, ndc y), `R` from the camera
-    const atScreen = (out, x, y, R) => out.set(x, y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(R).add(camera.position);
-    let nearSide = 1;
-    function launch(near) {
-      if (free.length < 400 || rockets.length > 7) return;
-      camera.updateMatrixWorld();
-      const hy = Sky.horizon;
-      let x, f, R;
-      if (near) {
-        nearSide = -nearSide;
-        x = nearSide * rand(0.58, 0.86); f = rand(0.5, 0.82);
-        R = camera.position.length() + rand(9, 16);                  // just behind the island
-      } else {
-        x = rand(-0.9, 0.9); f = rand(0.32, 0.86); R = rand(250, 330);
-        if (Sky.moon.visible) {                                       // keep clear of the moon
-          Sky.moon.getWorldPosition(vM).project(camera);
-          const y = hy + (1 - hy) * f;
-          if (Math.abs(x - vM.x) < 0.24 && Math.abs(y - vM.y) < 0.3) x = vM.x - Math.sign(vM.x || 1) * rand(0.32, 0.7);
-        }
-      }
-      const y = hy + (1 - hy) * f, U = 2 * R * tanV;               // U: screen height in world units at that distance
-      const top = atScreen(new THREE.Vector3(), x, y, R);
-      const start = near ? top.clone().add(vA.set(rand(-0.03, 0.03) * U, -1.0 * U, 0))          // from below the screen
-        : atScreen(new THREE.Vector3(), x + rand(-0.04, 0.04), hy - 0.03, R);                     // from behind the hills
-      camR.setFromMatrixColumn(camera.matrixWorld, 0);
-      const roll = Math.random();
-      const type = roll < 0.36 ? 'chrys' : roll < 0.6 ? 'willow' : roll < 0.88 ? 'ring' : 'heart';
-      let c1 = COLS[Math.random() * COLS.length | 0], c2 = COLS[Math.random() * COLS.length | 0];
-      if (type === 'heart') { c1 = Math.random() < 0.5 ? ROSE : RUBY; c2 = c1 === ROSE ? RUBY : ROSE; }
-      rockets.push({ start, top, side: camR.clone(), curve: rand(-0.035, 0.035) * U, k: 0, T: near ? rand(1.0, 1.35) : rand(1.3, 1.9),
-        U, near, type, c1, c2, pos: start.clone() });
-    }
+  //   /* ----- rockets ----- */
+  //   const rockets = [];
+  //   const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vM = new THREE.Vector3(), camR = new THREE.Vector3(), camU = new THREE.Vector3(), camF = new THREE.Vector3();
+  //   // a world point at screen position (ndc x, ndc y), `R` from the camera
+  //   const atScreen = (out, x, y, R) => out.set(x, y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(R).add(camera.position);
+  //   let nearSide = 1;
+  //   function launch(near) {
+  //     if (free.length < 400 || rockets.length > 7) return;
+  //     camera.updateMatrixWorld();
+  //     const hy = Sky.horizon;
+  //     let x, f, R;
+  //     if (near) {
+  //       nearSide = -nearSide;
+  //       x = nearSide * rand(0.58, 0.86); f = rand(0.5, 0.82);
+  //       R = camera.position.length() + rand(9, 16);                  // just behind the island
+  //     } else {
+  //       x = rand(-0.9, 0.9); f = rand(0.32, 0.86); R = rand(250, 330);
+  //       if (Sky.moon.visible) {                                       // keep clear of the moon
+  //         Sky.moon.getWorldPosition(vM).project(camera);
+  //         const y = hy + (1 - hy) * f;
+  //         if (Math.abs(x - vM.x) < 0.24 && Math.abs(y - vM.y) < 0.3) x = vM.x - Math.sign(vM.x || 1) * rand(0.32, 0.7);
+  //       }
+  //     }
+  //     const y = hy + (1 - hy) * f, U = 2 * R * tanV;               // U: screen height in world units at that distance
+  //     const top = atScreen(new THREE.Vector3(), x, y, R);
+  //     const start = near ? top.clone().add(vA.set(rand(-0.03, 0.03) * U, -1.0 * U, 0))          // from below the screen
+  //       : atScreen(new THREE.Vector3(), x + rand(-0.04, 0.04), hy - 0.03, R);                     // from behind the hills
+  //     camR.setFromMatrixColumn(camera.matrixWorld, 0);
+  //     const roll = Math.random();
+  //     const type = roll < 0.36 ? 'chrys' : roll < 0.6 ? 'willow' : roll < 0.88 ? 'ring' : 'heart';
+  //     let c1 = COLS[Math.random() * COLS.length | 0], c2 = COLS[Math.random() * COLS.length | 0];
+  //     if (type === 'heart') { c1 = Math.random() < 0.5 ? ROSE : RUBY; c2 = c1 === ROSE ? RUBY : ROSE; }
+  //     rockets.push({ start, top, side: camR.clone(), curve: rand(-0.035, 0.035) * U, k: 0, T: near ? rand(1.0, 1.35) : rand(1.3, 1.9),
+  //       U, near, type, c1, c2, pos: start.clone() });
+  //   }
 
-    function burst(r) {
-      const { top: o, U, near, type, c1, c2 } = r;
-      camera.updateMatrixWorld();
-      camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1); camF.setFromMatrixColumn(camera.matrixWorld, 2);
-      const k = near ? 0.65 : 1;                                       // closer bursts are a little smaller on screen
-      const glitter = Math.random() < 0.5;
-      let flashCol = c1;
-      if (type === 'chrys') {
-        const n = near ? 90 : 150, v = U * rand(0.3, 0.38) * k;
-        for (let i = 0; i < n; i++) {                                // evenly spread over a sphere, a little jitter
-          const yy = 1 - 2 * (i + 0.5) / n, rr = Math.sqrt(1 - yy * yy), a = i * 2.39996 + Math.random() * 0.2;
-          const sp = v * rand(0.93, 1.07);
-          spark(o.x, o.y, o.z, Math.cos(a) * rr * sp, yy * sp, Math.sin(a) * rr * sp, Math.random() < 0.7 ? c1 : c2,
-            { life: rand(1.7, 2.3), drag: 1.7, g: 0.08 * U * k, size: 0.012 * U, strobe: glitter ? 1 : 0 });
-        }
-      } else if (type === 'willow') {
-        flashCol = WILLOW;
-        const n = near ? 70 : 110, v = U * rand(0.2, 0.25) * k;
-        for (let i = 0; i < n; i++) {
-          const yy = 1 - 2 * (i + 0.5) / n, rr = Math.sqrt(1 - yy * yy), a = i * 2.39996;
-          const sp = v * rand(0.9, 1.08);
-          spark(o.x, o.y, o.z, Math.cos(a) * rr * sp, yy * sp + v * 0.15, Math.sin(a) * rr * sp, WILLOW,
-            { life: rand(3.1, 3.8), drag: 1.15, g: 0.14 * U * k, size: 0.011 * U, trail: 0.07, strobe: 0.4 });
-        }
-      } else if (type === 'ring') {
-        // a ring in a plane tipped a little away from the screen, so it reads as a tilted hoop
-        const n = near ? 64 : 96, v = U * 0.3 * k;
-        vA.copy(camR).applyAxisAngle(camU, rand(-0.5, 0.5));
-        vB.copy(camU).applyAxisAngle(camR, rand(0.25, 0.8) * (Math.random() < 0.5 ? -1 : 1));
-        for (let i = 0; i < n; i++) {
-          const a = i / n * Math.PI * 2, ca = Math.cos(a) * v, sa = Math.sin(a) * v;
-          spark(o.x, o.y, o.z, vA.x * ca + vB.x * sa, vA.y * ca + vB.y * sa, vA.z * ca + vB.z * sa, c1,
-            { life: rand(1.7, 2.1), drag: 1.9, g: 0.05 * U * k, size: 0.012 * U, strobe: 1 });
-        }
-        for (let i = 0; i < (near ? 16 : 26); i++) {                 // a little sparkle in the middle
-          vM.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(v * rand(0.1, 0.3));
-          spark(o.x, o.y, o.z, vM.x, vM.y, vM.z, c2 === c1 ? SILVER : c2, { life: rand(1.0, 1.5), drag: 2, g: 0.04 * U * k, size: 0.01 * U, strobe: 1 });
-        }
-      } else {
-        // heart, facing the screen (tilted a touch); high drag keeps the shape while it hangs
-        const n = near ? 72 : 110, v = U * 0.3 * k, tilt = rand(-0.25, 0.25);
-        vA.copy(camR).applyAxisAngle(camF, tilt); vB.copy(camU).applyAxisAngle(camF, tilt);
-        for (let i = 0; i < n; i++) {
-          const a = i / n * Math.PI * 2, s = Math.sin(a);
-          const hx = 16 * s * s * s / 17, hyy = (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 17;
-          spark(o.x, o.y, o.z, (vA.x * hx + vB.x * hyy) * v, (vA.y * hx + vB.y * hyy) * v, (vA.z * hx + vB.z * hyy) * v, i % 5 ? c1 : c2,
-            { life: rand(1.9, 2.3), drag: 2.3, g: 0.03 * U * k, size: 0.012 * U, strobe: 0.6 });
-        }
-      }
-      // flash: soft glow in the sky round the burst + a coloured light over the hills, clouds and canopy
-      const gl = glows.reduce((a, b) => (b.userData.a < a.userData.a ? b : a));
-      gl.position.copy(o); gl.scale.setScalar(U * (near ? 0.45 : 0.6)); gl.material.color.copy(flashCol);
-      gl.userData.a = 1; gl.userData.peak = near ? 0.22 : 0.3; gl.visible = true;
-      const fl = flashes.reduce((a, b) => (b.intensity < a.intensity ? b : a));
-      vM.set(o.x, 0, o.z).normalize();
-      fl.position.set(vM.x * 22, 24, vM.z * 22);                     // high over the island, toward the burst
-      fl.color.copy(flashCol); fl.intensity = near ? 0.32 : 0.22;   // subtle: a tint, not a floodlight
-    }
+  //   function burst(r) {
+  //     const { top: o, U, near, type, c1, c2 } = r;
+  //     camera.updateMatrixWorld();
+  //     camR.setFromMatrixColumn(camera.matrixWorld, 0); camU.setFromMatrixColumn(camera.matrixWorld, 1); camF.setFromMatrixColumn(camera.matrixWorld, 2);
+  //     const k = near ? 0.65 : 1;                                       // closer bursts are a little smaller on screen
+  //     const glitter = Math.random() < 0.5;
+  //     let flashCol = c1;
+  //     if (type === 'chrys') {
+  //       const n = near ? 90 : 150, v = U * rand(0.3, 0.38) * k;
+  //       for (let i = 0; i < n; i++) {                                // evenly spread over a sphere, a little jitter
+  //         const yy = 1 - 2 * (i + 0.5) / n, rr = Math.sqrt(1 - yy * yy), a = i * 2.39996 + Math.random() * 0.2;
+  //         const sp = v * rand(0.93, 1.07);
+  //         spark(o.x, o.y, o.z, Math.cos(a) * rr * sp, yy * sp, Math.sin(a) * rr * sp, Math.random() < 0.7 ? c1 : c2,
+  //           { life: rand(1.7, 2.3), drag: 1.7, g: 0.08 * U * k, size: 0.012 * U, strobe: glitter ? 1 : 0 });
+  //       }
+  //     } else if (type === 'willow') {
+  //       flashCol = WILLOW;
+  //       const n = near ? 70 : 110, v = U * rand(0.2, 0.25) * k;
+  //       for (let i = 0; i < n; i++) {
+  //         const yy = 1 - 2 * (i + 0.5) / n, rr = Math.sqrt(1 - yy * yy), a = i * 2.39996;
+  //         const sp = v * rand(0.9, 1.08);
+  //         spark(o.x, o.y, o.z, Math.cos(a) * rr * sp, yy * sp + v * 0.15, Math.sin(a) * rr * sp, WILLOW,
+  //           { life: rand(3.1, 3.8), drag: 1.15, g: 0.14 * U * k, size: 0.011 * U, trail: 0.07, strobe: 0.4 });
+  //       }
+  //     } else if (type === 'ring') {
+  //       // a ring in a plane tipped a little away from the screen, so it reads as a tilted hoop
+  //       const n = near ? 64 : 96, v = U * 0.3 * k;
+  //       vA.copy(camR).applyAxisAngle(camU, rand(-0.5, 0.5));
+  //       vB.copy(camU).applyAxisAngle(camR, rand(0.25, 0.8) * (Math.random() < 0.5 ? -1 : 1));
+  //       for (let i = 0; i < n; i++) {
+  //         const a = i / n * Math.PI * 2, ca = Math.cos(a) * v, sa = Math.sin(a) * v;
+  //         spark(o.x, o.y, o.z, vA.x * ca + vB.x * sa, vA.y * ca + vB.y * sa, vA.z * ca + vB.z * sa, c1,
+  //           { life: rand(1.7, 2.1), drag: 1.9, g: 0.05 * U * k, size: 0.012 * U, strobe: 1 });
+  //       }
+  //       for (let i = 0; i < (near ? 16 : 26); i++) {                 // a little sparkle in the middle
+  //         vM.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(v * rand(0.1, 0.3));
+  //         spark(o.x, o.y, o.z, vM.x, vM.y, vM.z, c2 === c1 ? SILVER : c2, { life: rand(1.0, 1.5), drag: 2, g: 0.04 * U * k, size: 0.01 * U, strobe: 1 });
+  //       }
+  //     } else {
+  //       // heart, facing the screen (tilted a touch); high drag keeps the shape while it hangs
+  //       const n = near ? 72 : 110, v = U * 0.3 * k, tilt = rand(-0.25, 0.25);
+  //       vA.copy(camR).applyAxisAngle(camF, tilt); vB.copy(camU).applyAxisAngle(camF, tilt);
+  //       for (let i = 0; i < n; i++) {
+  //         const a = i / n * Math.PI * 2, s = Math.sin(a);
+  //         const hx = 16 * s * s * s / 17, hyy = (13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 17;
+  //         spark(o.x, o.y, o.z, (vA.x * hx + vB.x * hyy) * v, (vA.y * hx + vB.y * hyy) * v, (vA.z * hx + vB.z * hyy) * v, i % 5 ? c1 : c2,
+  //           { life: rand(1.9, 2.3), drag: 2.3, g: 0.03 * U * k, size: 0.012 * U, strobe: 0.6 });
+  //       }
+  //     }
+  //     // flash: soft glow in the sky round the burst + a coloured light over the hills, clouds and canopy
+  //     const gl = glows.reduce((a, b) => (b.userData.a < a.userData.a ? b : a));
+  //     gl.position.copy(o); gl.scale.setScalar(U * (near ? 0.45 : 0.6)); gl.material.color.copy(flashCol);
+  //     gl.userData.a = 1; gl.userData.peak = near ? 0.22 : 0.3; gl.visible = true;
+  //     const fl = flashes.reduce((a, b) => (b.intensity < a.intensity ? b : a));
+  //     vM.set(o.x, 0, o.z).normalize();
+  //     fl.position.set(vM.x * 22, 24, vM.z * 22);                     // high over the island, toward the burst
+  //     fl.color.copy(flashCol); fl.intensity = near ? 0.32 : 0.22;   // subtle: a tint, not a floodlight
+  //   }
 
-    /* ----- when ----- */
-    let forceOn = null;                                              // KOALA_TIME.fireworks(...)
-    const inWindow = () => {
-      const h = Sky.minutes / 60 | 0;                                // Jakarta hour
-      return CFG.from > CFG.to ? (h >= CFG.from || h < CFG.to) : (h >= CFG.from && h < CFG.to);   // 23-02 wraps past midnight
-    };
-    const active = () => !reduceMotion && (forceOn !== null ? forceOn : CFG.enabled && (Sky.newYearPreview || inWindow()));
-    if (window.KOALA_TIME) {
-      window.KOALA_TIME.fireworks = on => { forceOn = on === undefined ? !active() : on; return active(); };
-      Object.defineProperty(window.KOALA_TIME, 'newYear', { get: active });
-    }
+  //   /* ----- when ----- */
+  //   let forceOn = null;                                              // KOALA_TIME.fireworks(...)
+  //   const inWindow = () => {
+  //     const h = Sky.minutes / 60 | 0;                                // Jakarta hour
+  //     return CFG.from > CFG.to ? (h >= CFG.from || h < CFG.to) : (h >= CFG.from && h < CFG.to);   // 23-02 wraps past midnight
+  //   };
+  //   const active = () => !reduceMotion && (forceOn !== null ? forceOn : CFG.enabled && (Sky.newYearPreview || inWindow()));
+  //   if (window.KOALA_TIME) {
+  //     window.KOALA_TIME.fireworks = on => { forceOn = on === undefined ? !active() : on; return active(); };
+  //     Object.defineProperty(window.KOALA_TIME, 'newYear', { get: active });
+  //   }
 
-    /* ----- per frame ----- */
-    let nextFar = 0.8, nextNear = rand(3, 5), salvo = 0, salvoT = 0, live = 0;
-    function update(dt, t) {
-      if (active()) {
-        if ((nextFar -= dt) <= 0) {
-          launch(false);
-          nextFar = rand(FAR_EVERY[0], FAR_EVERY[1]);
-          if (Math.random() < 0.18) { salvo = 2 + (Math.random() * 2 | 0); salvoT = 0.18; }   // now and then a quick volley
-        }
-        if (salvo > 0 && (salvoT -= dt) <= 0) { launch(false); salvo--; salvoT = rand(0.12, 0.3); }
-        if ((nextNear -= dt) <= 0) { launch(true); nextNear = rand(NEAR_EVERY[0], NEAR_EVERY[1]); }
-      }
+  //   /* ----- per frame ----- */
+  //   let nextFar = 0.8, nextNear = rand(3, 5), salvo = 0, salvoT = 0, live = 0;
+  //   function update(dt, t) {
+  //     if (active()) {
+  //       if ((nextFar -= dt) <= 0) {
+  //         launch(false);
+  //         nextFar = rand(FAR_EVERY[0], FAR_EVERY[1]);
+  //         if (Math.random() < 0.18) { salvo = 2 + (Math.random() * 2 | 0); salvoT = 0.18; }   // now and then a quick volley
+  //       }
+  //       if (salvo > 0 && (salvoT -= dt) <= 0) { launch(false); salvo--; salvoT = rand(0.12, 0.3); }
+  //       if ((nextNear -= dt) <= 0) { launch(true); nextNear = rand(NEAR_EVERY[0], NEAR_EVERY[1]); }
+  //     }
 
-      let glowOn = false;
-      for (const g of glows) {
-        if (!g.visible) continue;
-        g.userData.a *= Math.exp(-dt * 3.2);
-        g.material.opacity = g.userData.peak * g.userData.a * Sky.night;
-        if (g.userData.a < 0.01) { g.visible = false; g.userData.a = 0; } else glowOn = true;
-      }
-      for (const l of flashes) l.intensity = l.intensity > 0.005 ? l.intensity * Math.exp(-dt * 3.4) : 0;
+  //     let glowOn = false;
+  //     for (const g of glows) {
+  //       if (!g.visible) continue;
+  //       g.userData.a *= Math.exp(-dt * 3.2);
+  //       g.material.opacity = g.userData.peak * g.userData.a * Sky.night;
+  //       if (g.userData.a < 0.01) { g.visible = false; g.userData.a = 0; } else glowOn = true;
+  //     }
+  //     for (const l of flashes) l.intensity = l.intensity > 0.005 ? l.intensity * Math.exp(-dt * 3.4) : 0;
 
-      if (!rockets.length && !live && !glowOn) { points.visible = false; return; }
-      points.visible = true;
-      mat.uniforms.uPx.value = renderer.domElement.height / (2 * tanV);
+  //     if (!rockets.length && !live && !glowOn) { points.visible = false; return; }
+  //     points.visible = true;
+  //     mat.uniforms.uPx.value = renderer.domElement.height / (2 * tanV);
 
-      // rockets: ease out toward the top along a gentle curve, shedding sparks
-      for (let i = rockets.length - 1; i >= 0; i--) {
-        const r = rockets[i];
-        r.k += dt / r.T;
-        const k = Math.min(1, r.k), e = 1 - Math.pow(1 - k, 2.2);
-        vA.copy(r.pos);
-        r.pos.lerpVectors(r.start, r.top, e).addScaledVector(r.side, r.curve * Math.sin(Math.PI * k));
-        const U = r.U, n = 2 + (Math.random() * 2 | 0);
-        for (let s = 0; s < n; s++) {
-          const q = Math.random();                                   // spread along this frame's path
-          spark(vA.x + (r.pos.x - vA.x) * q, vA.y + (r.pos.y - vA.y) * q, vA.z + (r.pos.z - vA.z) * q,
-            rand(-0.012, 0.012) * U, rand(-0.04, -0.01) * U, rand(-0.012, 0.012) * U, TRAIL,
-            { life: rand(0.4, 0.7), drag: 2.2, g: 0.04 * U, size: 0.0075 * U, amp: 0.85, strobe: 0.5 });
-        }
-        spark(r.pos.x, r.pos.y, r.pos.z, 0, 0, 0, SILVER, { life: 0.07, size: 0.02 * U * (1 - k * 0.3) });   // glowing head
-        if (k >= 1) { burst(r); rockets.splice(i, 1); }
-      }
+  //     // rockets: ease out toward the top along a gentle curve, shedding sparks
+  //     for (let i = rockets.length - 1; i >= 0; i--) {
+  //       const r = rockets[i];
+  //       r.k += dt / r.T;
+  //       const k = Math.min(1, r.k), e = 1 - Math.pow(1 - k, 2.2);
+  //       vA.copy(r.pos);
+  //       r.pos.lerpVectors(r.start, r.top, e).addScaledVector(r.side, r.curve * Math.sin(Math.PI * k));
+  //       const U = r.U, n = 2 + (Math.random() * 2 | 0);
+  //       for (let s = 0; s < n; s++) {
+  //         const q = Math.random();                                   // spread along this frame's path
+  //         spark(vA.x + (r.pos.x - vA.x) * q, vA.y + (r.pos.y - vA.y) * q, vA.z + (r.pos.z - vA.z) * q,
+  //           rand(-0.012, 0.012) * U, rand(-0.04, -0.01) * U, rand(-0.012, 0.012) * U, TRAIL,
+  //           { life: rand(0.4, 0.7), drag: 2.2, g: 0.04 * U, size: 0.0075 * U, amp: 0.85, strobe: 0.5 });
+  //       }
+  //       spark(r.pos.x, r.pos.y, r.pos.z, 0, 0, 0, SILVER, { life: 0.07, size: 0.02 * U * (1 - k * 0.3) });   // glowing head
+  //       if (k >= 1) { burst(r); rockets.splice(i, 1); }
+  //     }
 
-      // sparks: gravity, drag, twinkle, fade
-      live = 0;
-      for (let i = 0; i < POOL; i++) {
-        if (!alive[i]) continue;
-        const j = i * 3;
-        age[i] += dt;
-        const k = age[i] / maxAge[i];
-        if (k >= 1) { alive[i] = 0; A[i] = 0; free.push(i); continue; }
-        live++;
-        const dr = Math.exp(-drag[i] * dt);
-        V[j] *= dr; V[j + 1] = V[j + 1] * dr - grav[i] * dt; V[j + 2] *= dr;
-        P[j] += V[j] * dt; P[j + 1] += V[j + 1] * dt; P[j + 2] += V[j + 2] * dt;
-        let a = amp[i] * Math.min(1, age[i] / 0.05) * (1 - sm((k - 0.35) / 0.65));
-        const st = strobe[i] * sm((k - 0.45) / 0.2);                // glitter late in life: flicker + whiten
-        if (st > 0) { const fl = Math.sin(t * 30 + ph[i]); a *= 1 - st * 0.75 * (1 - fl * fl); }
-        const wk = st * 0.6;
-        C[j] = BC[j] + (1 - BC[j]) * wk; C[j + 1] = BC[j + 1] + (1 - BC[j + 1]) * wk; C[j + 2] = BC[j + 2] + (1 - BC[j + 2]) * wk;
-        A[i] = a * Sky.night;
-        S[i] = size0[i] * (1 - 0.45 * k);
-        if (trailEvery[i] && (trailT[i] -= dt) <= 0) {               // willow: a faint drooping tail
-          trailT[i] = trailEvery[i];
-          const ti = spark(P[j], P[j + 1], P[j + 2], 0, 0, 0, WILLOW, { life: 0.7, drag: 3, g: grav[i] * 0.4, size: size0[i] * 0.6, amp: 0.45 * (1 - k) });
-          if (ti >= 0) live++;
-        }
-      }
-      aP.needsUpdate = aC.needsUpdate = aS.needsUpdate = aA.needsUpdate = true;
-    }
-    return { update, get active() { return active(); } };
-  })();
+  //     // sparks: gravity, drag, twinkle, fade
+  //     live = 0;
+  //     for (let i = 0; i < POOL; i++) {
+  //       if (!alive[i]) continue;
+  //       const j = i * 3;
+  //       age[i] += dt;
+  //       const k = age[i] / maxAge[i];
+  //       if (k >= 1) { alive[i] = 0; A[i] = 0; free.push(i); continue; }
+  //       live++;
+  //       const dr = Math.exp(-drag[i] * dt);
+  //       V[j] *= dr; V[j + 1] = V[j + 1] * dr - grav[i] * dt; V[j + 2] *= dr;
+  //       P[j] += V[j] * dt; P[j + 1] += V[j + 1] * dt; P[j + 2] += V[j + 2] * dt;
+  //       let a = amp[i] * Math.min(1, age[i] / 0.05) * (1 - sm((k - 0.35) / 0.65));
+  //       const st = strobe[i] * sm((k - 0.45) / 0.2);                // glitter late in life: flicker + whiten
+  //       if (st > 0) { const fl = Math.sin(t * 30 + ph[i]); a *= 1 - st * 0.75 * (1 - fl * fl); }
+  //       const wk = st * 0.6;
+  //       C[j] = BC[j] + (1 - BC[j]) * wk; C[j + 1] = BC[j + 1] + (1 - BC[j + 1]) * wk; C[j + 2] = BC[j + 2] + (1 - BC[j + 2]) * wk;
+  //       A[i] = a * Sky.night;
+  //       S[i] = size0[i] * (1 - 0.45 * k);
+  //       if (trailEvery[i] && (trailT[i] -= dt) <= 0) {               // willow: a faint drooping tail
+  //         trailT[i] = trailEvery[i];
+  //         const ti = spark(P[j], P[j + 1], P[j + 2], 0, 0, 0, WILLOW, { life: 0.7, drag: 3, g: grav[i] * 0.4, size: size0[i] * 0.6, amp: 0.45 * (1 - k) });
+  //         if (ti >= 0) live++;
+  //       }
+  //     }
+  //     aP.needsUpdate = aC.needsUpdate = aS.needsUpdate = aA.needsUpdate = true;
+  //   }
+  //   return { update, get active() { return active(); } };
+  // })();
+  // ===== NEW YEAR FIREWORKS END =====
 
   /* ---------- side 2: a Polaroid glued to the trunk (upper left, under where the branches sprout) ----------
      Idle: bent flush round the bark with a soft blur and a slow shimmer on the photo. Click/tap: the scene dims,
@@ -5375,6 +5110,7 @@
 
   function frame() {
     requestAnimationFrame(frame);
+    if (window.KOALA_PAUSED) return;               // the secret bouquet covers the screen
     const dt = Math.min(clock.getDelta(), 0.05);
     const t = clock.elapsedTime;
     const scroll = Math.min(window.scrollY / window.innerHeight, 1.2);
@@ -5444,11 +5180,11 @@
 
     // waving (greeting, after clicks, and every so often on its own)
     // (the automatic wave only happens while sitting at home; clicks wave anywhere)
-    // ===== DEFAULT: WAVING START (active: sitting at home or at the picnic it waves every so often) =====
-    if (N.autoWave && !dragging && !bubbleOn && (KB.atHome() || KB.atPicnic()) && !KB.kissing() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }
+    // ===== DEFAULT: WAVING START (commented out: at home it dances instead; to switch back, use this line and comment the DANCING one below) =====
+    // if (N.autoWave && !dragging && !bubbleOn && (KB.atHome() || KB.atPicnic()) && !KB.kissing() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }
     // ===== DEFAULT: WAVING END =====
-    // ===== DEFAULT: DANCING (commented out; to dance again, use this line and comment the WAVING line above) =====
-    // if (N.autoWave && !dragging && !bubbleOn && KB.atPicnic() && !KB.kissing() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }   // picnic only (DEFAULT: DANCING)
+    // ===== DEFAULT: DANCING (active: auto-wave only at the picnic) =====
+    if (N.autoWave && !dragging && !bubbleOn && KB.atPicnic() && !KB.kissing() && t > nextAutoWave) { startWave(2.4); nextAutoWave = t + rand(14, 22); }   // picnic only (DEFAULT: DANCING)
     waveTimer = Math.max(0, waveTimer - dt);
     waveAmt += ((waveTimer > 0 ? 1 : 0) - waveAmt) * Math.min(1, dt * 7);
     const idleL = Math.sin(t * 1.1) * 0.03;
@@ -5459,7 +5195,7 @@
     armL.rotation.z = (idleL + KB.pose.stand * 0.25) * (1 - waveAmt) + waveAmt * (0.75 + Math.sin(t * 13) * 0.3);
     armL.rotation.x = -armSwing * (1 - waveAmt) + waveAmt * -0.15;
     head.rotation.z += waveAmt * 0.07;
-    armR.rotation.z = Math.sin(t * 1.1 + 1) * -0.02 - KB.pose.stand * 0.25 + KB.pose.stand * RK.STAND_ARM_OUT * (ROCKET.enabled ? rocket.scale.x : 0);   // holding the rocket out while standing
+    armR.rotation.z = Math.sin(t * 1.1 + 1) * -0.02 - KB.pose.stand * 0.25;
     armR.rotation.x = armSwing;
     // carrying the heart: both arms forward round it; the right one swings up for each throw
     const hk = KB.pose.hold;
@@ -5494,42 +5230,42 @@
     const tp = HeartBox.throwPose();
     if (tp > 0) armR.rotation.x -= Math.sin(Math.PI * tp) * 1.1;
 
-    // ===== DEFAULT: DANCING START (commented out: the koala sits and waves again; to dance again, uncomment the lines
-    //       below and use the DEFAULT: DANCING auto-wave line instead of the WAVING one) =====
+    // ===== DEFAULT: DANCING START (active; to go back to the sitting + waving default, comment this block
+    //       and use the DEFAULT: WAVING lines instead) =====
     // At home on its branch the koala dances in its seat to a steady beat: sways and bounces, nods, kicks its
     // feet in turn, and swaps every 8 beats between pumping both paws in front of its chest and pointing one
     // paw up and out (left, right, left ...). Every move stays in front of / beside the body, clear of the
     // leaves, the jar and the hat. A click still waves back: the left paw hands over to the wave, then returns.
-    // danceAmt += ((KB.atHome() && !reduceMotion ? 1 : 0) - danceAmt) * Math.min(1, dt * 4);
-    // if (danceAmt > 0.001) {
-      // const d = danceAmt, PI = Math.PI, beat = t * DANCE.bpm / 60;
-      // const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
-      // const sway = Math.sin(PI * beat), hit = sway * sway;          // sway: one side per beat; hit: a bounce on every beat
-      // koala.rotation.z += sway * DANCE.sway * d;
-      // koala.rotation.y += Math.sin(PI * beat + 0.6) * DANCE.twist * d;
-      // koala.position.y += hit * DANCE.bounce * d;
-      // head.rotation.z -= sway * DANCE.tilt * d;
-      // for (const [L, k] of [[legL, Math.max(0, sway)], [legR, Math.max(0, -sway)]]) {   // feet kick forward in turn
-        // L.leg.rotation.x -= k * DANCE.kick * d; L.foot.rotation.x += k * DANCE.kick * d * 0.85;
-      // }
+    danceAmt += ((KB.atHome() && !reduceMotion ? 1 : 0) - danceAmt) * Math.min(1, dt * 4);
+    if (danceAmt > 0.001) {
+      const d = danceAmt, PI = Math.PI, beat = t * DANCE.bpm / 60;
+      const sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+      const sway = Math.sin(PI * beat), hit = sway * sway;          // sway: one side per beat; hit: a bounce on every beat
+      koala.rotation.z += sway * DANCE.sway * d;
+      koala.rotation.y += Math.sin(PI * beat + 0.6) * DANCE.twist * d;
+      koala.position.y += hit * DANCE.bounce * d;
+      head.rotation.z -= sway * DANCE.tilt * d;
+      for (const [L, k] of [[legL, Math.max(0, sway)], [legR, Math.max(0, -sway)]]) {   // feet kick forward in turn
+        L.leg.rotation.x -= k * DANCE.kick * d; L.foot.rotation.x += k * DANCE.kick * d * 0.85;
+      }
       // arms: targets for each paw in body space, aimed from the shoulder (both arms in the hanging shape)
-      // const phrase = (beat / 8) % 2;                                  // 0..1 pump, 1..2 point
-      // const m = sm((phrase - 1) / 0.25) * (1 - sm((phrase - 1.75) / 0.25));
-      // const u = sm(0.5 + Math.sin(PI * beat / 2) * 1.5);              // which paw points: 1 left, 0 right (every 2 beats)
-      // for (const [arm, sx, up, base] of [[armL, -1, u, ARM_L_BASE], [armR, 1, 1 - u, ARM_R_BASE]]) {
-        // const pump = sx < 0 ? sway : -sway;
-        // danceTgt.set(sx * 0.72, 0.55 + pump * 0.35, 1.45);
-        // danceTgt2.set(sx * 0.85, -0.05, 1.35).lerp(danceUp.set(sx * 1.9, 0.95, 1.05), up);
-        // danceTgt.lerp(danceTgt2, m);
-        // const e = armAim(dancePaw.set(sx * 0.35, -0.9, -0.25), base, danceTgt);
-        // const da = d * (sx < 0 ? 1 - waveAmt : 1);
-        // arm.rotation.x += (e.x - arm.rotation.x) * da; arm.rotation.y += (e.y - arm.rotation.y) * da; arm.rotation.z += (e.z - arm.rotation.z) * da;
+      const phrase = (beat / 8) % 2;                                  // 0..1 pump, 1..2 point
+      const m = sm((phrase - 1) / 0.25) * (1 - sm((phrase - 1.75) / 0.25));
+      const u = sm(0.5 + Math.sin(PI * beat / 2) * 1.5);              // which paw points: 1 left, 0 right (every 2 beats)
+      for (const [arm, sx, up, base] of [[armL, -1, u, ARM_L_BASE], [armR, 1, 1 - u, ARM_R_BASE]]) {
+        const pump = sx < 0 ? sway : -sway;
+        danceTgt.set(sx * 0.72, 0.55 + pump * 0.35, 1.45);
+        danceTgt2.set(sx * 0.85, -0.05, 1.35).lerp(danceUp.set(sx * 1.9, 0.95, 1.05), up);
+        danceTgt.lerp(danceTgt2, m);
+        const e = armAim(dancePaw.set(sx * 0.35, -0.9, -0.25), base, danceTgt);
+        const da = d * (sx < 0 ? 1 - waveAmt : 1);
+        arm.rotation.x += (e.x - arm.rotation.x) * da; arm.rotation.y += (e.y - arm.rotation.y) * da; arm.rotation.z += (e.z - arm.rotation.z) * da;
         // keep the joint where it is in the body (instead of swinging about the shoulder group's origin)
-        // if (sx < 0) danceJ.set(0, KISS_JOINT_S, 0).applyQuaternion(sleeveL.quaternion).add(sleeveL.position); else danceJ.copy(DANCE_JR);
-        // danceJb.copy(danceJ).applyEuler(arm.rotation).sub(danceJ);
-        // arm.position.copy(base).addScaledVector(danceJb, -da);
-      // }
-    // }
+        if (sx < 0) danceJ.set(0, KISS_JOINT_S, 0).applyQuaternion(sleeveL.quaternion).add(sleeveL.position); else danceJ.copy(DANCE_JR);
+        danceJb.copy(danceJ).applyEuler(arm.rotation).sub(danceJ);
+        arm.position.copy(base).addScaledVector(danceJb, -da);
+      }
+    }
     // ===== DEFAULT: DANCING END =====
     if (!(window.KOALA_DEBUG && KOALA_DEBUG.freeze)) { HeartBox.update(dt); KissHearts.update(dt); }   // (the debug stepper drives them while frozen)
 
@@ -5659,10 +5395,8 @@
     camera.position.copy(camPos);
     camera.lookAt(camLook);
     Sky.update(dt, t, yaw);
-    Fireworks.update(dt, t);
+    // Fireworks.update(dt, t);   // NEW YEAR FIREWORKS (commented out)
     Polaroid.update(dt, t);
-    updateHat(dt, t);
-    updateRocket(dt, t, KB.pose.hold);
 
     giant.style.transform = `translate(calc(-50% + ${(-pointer.x * 18).toFixed(1)}px), calc(-50% + ${(scroll * 80).toFixed(1)}px))`;
 

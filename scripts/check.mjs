@@ -31,7 +31,7 @@ else {
   need(N.message && typeof N.message.text === 'string' && N.message.text.length > 0, 'message.text is set');
   const pc = N.postcard || {};
   if (pc.postedAt != null) need(!isNaN(new Date(pc.postedAt)), `postcard.postedAt is a valid date (${pc.postedAt})`);
-  for (const l of pc.links || []) need(/^(https?:|mailto:)/i.test(l.url || ''), `link "${l.label}" uses http(s)/mailto`);
+  for (const l of (pc.links || []).filter(l => !l.secret)) need(/^(https?:|mailto:)/i.test(l.url || ''), `link "${l.label}" uses http(s)/mailto`);
   const jarCards = (N.jar && N.jar.cards) || [];
   if (N.jar) need(jarCards.length >= 1, `jar has cards (${jarCards.length}; 5 are drawn)`);
   for (const img of [N.message && N.message.image, pc.front && pc.front.image, ...jarCards.map(c => c.image)].filter(i => i && !/^(https?:)?\/\//.test(i)))

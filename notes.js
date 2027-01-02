@@ -7,14 +7,14 @@ window.KOALA_NOTES = {
 
   // Shown (the same one every time) when the koala is clicked. `image` is optional: use null for text only.
   message: {
-    text: 'Keena is Loving These Beautiful Fireworks! BOOM! BOOM! Everywhere! I Hope 2027 Will Be a Good Year!',
-    image: 'img/happy.png',
+    text: 'Do You Recognize from Which Photo of Yours is This Lego-Based Figure?',
+    image: 'img/lego.png',
     imageAlt: 'Geeze',
   },
   // Bubble the koala shows when someone arrives. It disappears `seconds` after they first entered.
   // Use text: '' to turn it off.
   greeting: {
-    text: 'Happy New Year for Both of You!',
+    text: 'Where are You Going for Saturday Night, N? I Hope You\’ll Have a Warm Night!',
     seconds: 15,
   },
   bubbleColor: '#e6d3a8',   // fill colour of the speech bubble (text stays dark, so keep it light)
@@ -23,7 +23,7 @@ window.KOALA_NOTES = {
   // Background song. Drop your file into the /audio folder and point `src` at it.
   // Browsers only allow sound after the visitor's first click/tap, so it starts then.
   music: {
-    src: 'audio/song2.mp3',   // '' (empty) = no music
+    src: 'audio/song.mp3',   // '' (empty) = no music
     title: 'Japanese Denim -  Daniel Caesar',               // optional, shown as a tooltip on the speaker button
     volume: 0.5,            // 0 – 1
     loop: true,
@@ -34,12 +34,12 @@ window.KOALA_NOTES = {
   // and shows the message on a leaf-shaped card; closing zooms back out. `image` is optional (null = none).
   // Use {name} for the koala's name. Leave a branch out to show a friendly default.
   branches: {
-    top:       { title: 'BRANCHED',           text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image : null },
+    top:       { title: 'Thoughts?',           text: 'What do you think about the bouquet? I hope you do like it.', image : null },
     rightHigh: { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    rightMid:  { title: 'BRANCHED',          text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    rightMid:  { title: 'Sparks...',          text: 'Even if the world forgets how to bloom, I would still find my way to you, for you have always been my favourite reason to believe in tomorrow since the moment i trusted my heart.', image: null },
     upperLeft: { title: 'BRANCHED',     text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
     leftTall:  { title: 'BRANCHED',      text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
-    leftLow:   { title: 'BRANCHED',         text: 'This branch is not filled with anything yet! Keena\’s always sleeping here for today, try another one!', image: null },
+    leftLow:   { title: 'Is it True?',         text: 'That you\’ll feel uneasy & tantrums whenever im not calling sometimes? HAHAHAHAHA welp i need to confirm it tho…', image: null },
     lowBranch: { title: 'The napping branch', text: 'This sturdy branch holds Keena for up to twenty hours of sleep a day. It has never once complained.', image: null },
   },
 
@@ -98,19 +98,20 @@ window.KOALA_NOTES = {
     },
 
     // Front of the card: the picture, and the caption used on both the popup and the 3D card.
-    front: { image: 'img/nostalgic.png', alt: 'Keena the koala napping in a gum tree', caption: 'Flip Me!' },
+    front: { image: 'img/dusktilldawn.png', alt: 'Keena the koala napping in a gum tree', caption: 'Flip Me!' },
     readHint: 'click to read →',   // small line on the 3D card
 
     // Back of the card.
-    title: 'I Will Never  got Tired to Say How Much I Miss You!',
+    title: 'As Long As The Lemon Trees Grow!',
     body: [
-      "I Miss my Cute, Clingy, Weird (in some occasion) Girlfriend sooo muchh i could just go crazy nowww! It\’s honestly rude of you to be this fun to be around and then just not be here right now, you know!",
-      "I Think when i did my coding earlier im pretty sure my brain has a problem because it keeps crashing and only displaying 'missing you' error messages…",
-      "So, there are no branches for today, and this mailbox is not long enough like the usual, because i have something to do for you tonight, but i guess you\’ll have to spare your time for atleast 20 minutes hehehehe, just wait yaaaa.",
+      "There is an interesting implicit lines in the book “as long as the lemon trees grow”, i saw a tiktok video of someone recurring one of a convo and reviewing it and i recall something that i wrote on my substack about it.",
+      "Its when Salama & Kenan are urging for each other, the way they view each other\’s souls is explaining that perhaps the most beautiful form of love isn't finding someone with whom you can experience every extraordinary things in this world, but finding someone with whom even the most ordinary things become worth looking forward to.",
+      "Like what i\’ve said yesterday, corresponds to it, it was about knowing that whatever life brings, there's someone you'd still choose to sit beside, even when there's absolutely nothing to do and nothing much to say. And I'd choose that kind of love with you, over and over again.",
     ],
     
     links: [
-      { label: 'No Link(s) For Today', url: 'null' },
+      // secret: 'bouquet' makes this link open the secret (black curtain -> "Click Me" -> glowing bouquet)
+      { label: 'Here\'s For You', secret: 'bouquet' },
      
     ],
     signoff: 'With Love,',
@@ -126,24 +127,21 @@ window.KOALA_NOTES = {
     alt: 'Vettlehelm',
   },
 
-  // The koala's New Year party hat.
-  //   text: the golden script on the front of the hat. Put \n where you want the line break,
-  //         otherwise the first word goes on the top line and the rest below it.
-  partyHat: {
-    text: 'Happy New Year',
-  },
-
   // New Year's fireworks in the night sky, by Jakarta time (WIB).
   //   from / to: hours (0-23). 23 and 2 means 23:00 until 02:00 (it wraps past midnight).
   //   enabled: false turns them off. Preview them any time by adding ?time=newyear to the address.
+  //   (The fireworks code is commented out in script.js for now, see NEW YEAR FIREWORKS; these settings wait for it.)
   newYearFireworks: {
     enabled: true,
     from: 23,
     to: 2,
   },
 
-  // The big New Year's rocket the koala holds (with a fizzing, lit fuse). false takes it away.
-  heldRocket: {
-    enabled: true,
+  // The secret behind "No Link(s) For Today" in the mailbox.
+  //   button: the glowing text that appears once the screen has gone black.
+  //   letter: the golden letter set into the front of the bouquet's paper wrap (1 or 2 characters).
+  secretBouquet: {
+    button: 'Click Me',
+    letter: 'N',
   },
 };
